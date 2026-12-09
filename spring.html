@@ -1,0 +1,1237 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spring Authorization Server 실습</title>
+<meta name="description" content="Spring Boot 4 + Kotlin으로 OAuth 2.1 / OIDC Authorization Server를 만들고, curl로 Authorization Code + PKCE, refresh rotation, device code, PAR까지 직접 확인하는 실습">
+<script>document.documentElement.classList.add('js')</script>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%278%27 fill=%27%23191919%27/%3E%3Ccircle cx=%2722%27 cy=%2722%27 r=%276%27 fill=%27%232b93d6%27/%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/jetbrains-mono@5/400.css">
+<link rel="stylesheet" href="./assets/style.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <marker id="m-ink" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="mk-ink"/></marker>
+    <marker id="m-sky" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="mk-sky"/></marker>
+    <marker id="m-clay" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="mk-clay"/></marker>
+    <marker id="m-olive" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="mk-olive"/></marker>
+  </defs>
+</svg>
+
+<header class="topbar" id="topbar">
+  <a class="logo" href="#top"><span class="logo-mark"></span>Auth Notes</a>
+  <div class="pills">
+    <a class="pill page-link" href="index.html">개념 가이드</a>
+    <a class="pill" href="#summary" data-open-sheet>설정 한 장 →</a>
+  </div>
+  <div class="progress" id="progress"></div>
+</header>
+<div class="secbar" id="secbar"><span class="n" id="secN">01</span><span class="t" id="secT"></span></div>
+
+<div class="hero" id="top">
+  <div class="eyebrow">Hands-on · Spring Boot 4 · Kotlin</div>
+  <h1>Spring Boot + Kotlin으로<br>Authorization Server 만들기</h1>
+  <p>개념 가이드에서 본 흐름을 직접 띄운 서버로 확인해요. Spring Security 7에 들어간 OAuth2 Authorization Server로 OAuth 2.1 · OIDC 서버를 만들고, curl로 token을 받아 봐요.</p>
+</div>
+
+<div class="grid">
+  <nav class="toc" id="toc" aria-label="목차">
+    <ol>
+      <li><a href="#what">무엇을 만드나</a></li>
+      <li><a href="#setup">프로젝트 만들기</a></li>
+      <li><a href="#yaml">설정 파일만으로 띄우기</a></li>
+      <li><a href="#chains">SecurityFilterChain 두 개</a></li>
+      <li><a href="#users">사용자 계정</a></li>
+      <li><a href="#clients">Client 등록</a></li>
+      <li><a href="#keys">서명 키</a></li>
+      <li><a href="#claims">token에 claim 추가</a></li>
+      <li><a href="#run">실행하고 확인하기</a></li>
+      <li><a href="#tests">테스트 코드</a></li>
+      <li><a href="#resource-server">Resource Server 붙이기</a></li>
+      <li><a href="#production">운영 전에 바꿀 것</a></li>
+      <li><a href="#summary" data-open-sheet>설정 한 장</a></li>
+    </ol>
+  </nav>
+
+  <main>
+
+<!-- 01 -->
+<section id="what">
+  <div class="sec-num">01</div><h2>무엇을 만드나</h2>
+  <p>포트 <code>9000</code>에서 도는 Authorization Server 하나를 만들어요. 개념 가이드의 등장인물로 말하면 <strong>인가 서버</strong> 역할이에요. 여기에 성격이 다른 Client 4개와 사용자 2명을 등록해 두고, 각 grant type이 실제로 어떻게 동작하는지 확인해요.</p>
+  <figure class="fig">
+    <div class="panel scroll">
+      <svg viewBox="0 0 720 428" role="img" aria-label="예제 Authorization Server의 구조">
+        <!-- clients -->
+        <text class="ts b" x="0" y="20">Client</text>
+        <rect class="n" x="0" y="32" width="160" height="50" rx="10"/><text class="tmi" x="14" y="53">demo-web</text><text class="ts" x="14" y="71">웹앱 · confidential</text>
+        <rect class="n" x="0" y="92" width="160" height="50" rx="10"/><text class="tmi" x="14" y="113">demo-spa</text><text class="ts" x="14" y="131">SPA · public (PKCE)</text>
+        <rect class="n" x="0" y="152" width="160" height="50" rx="10"/><text class="tmi" x="14" y="173">batch-server</text><text class="ts" x="14" y="191">client credentials</text>
+        <rect class="n" x="0" y="212" width="160" height="50" rx="10"/><text class="tmi" x="14" y="233">demo-device</text><text class="ts" x="14" y="251">device code</text>
+        <rect class="n-ghost" x="0" y="300" width="160" height="50" rx="10"/><text class="t2 b" x="14" y="321">브라우저</text><text class="ts" x="14" y="339">alice 로그인 · 동의</text>
+        <path class="a draw" pathLength="1" d="M160,57 C182,57 182,92 204,92" marker-end="url(#m-ink)"/>
+        <path class="a draw" pathLength="1" d="M160,117 C182,117 182,100 204,100" marker-end="url(#m-ink)"/>
+        <path class="a draw" pathLength="1" d="M160,177 C182,177 182,108 204,108" marker-end="url(#m-ink)"/>
+        <path class="a draw" pathLength="1" d="M160,237 C182,237 182,116 204,116" marker-end="url(#m-ink)"/>
+        <path class="a-sky draw" pathLength="1" d="M160,325 C186,325 186,186 204,186" marker-end="url(#m-sky)"/>
+        <!-- server -->
+        <rect class="n" x="208" y="0" width="330" height="428" rx="16"/>
+        <text class="t" x="226" y="28">Authorization Server</text><text class="tm" x="438" y="28">:9000</text>
+        <rect class="n-sky" x="224" y="44" width="298" height="96" rx="10"/>
+        <text class="t2 b" x="238" y="66">SecurityFilterChain ①  @Order(1)</text>
+        <text class="tm" x="238" y="88">/oauth2/authorize · /oauth2/token</text>
+        <text class="tm" x="238" y="105">/oauth2/jwks · /.well-known/*</text>
+        <text class="tm" x="238" y="122">/userinfo · /oauth2/device_* · /par</text>
+        <rect class="n" x="224" y="152" width="298" height="58" rx="10"/>
+        <text class="t2 b" x="238" y="174">SecurityFilterChain ②  @Order(2)</text>
+        <text class="tm" x="238" y="195">/login (form login) · 그 외</text>
+        <text class="ts" x="226" y="238">Bean</text>
+        <rect class="n-ink" x="224" y="248" width="298" height="30" rx="8"/><text class="tws tc" x="373" y="268" style="fill:var(--bg)">RegisteredClientRepository</text>
+        <rect class="n-ink" x="224" y="286" width="145" height="30" rx="8"/><text class="tws tc" x="296" y="306" style="fill:var(--bg)">JWKSource · JwtDecoder</text>
+        <rect class="n-ink" x="377" y="286" width="145" height="30" rx="8"/><text class="tws tc" x="449" y="306" style="fill:var(--bg)">OAuth2TokenCustomizer</text>
+        <rect class="n-ink" x="224" y="324" width="145" height="30" rx="8"/><text class="tws tc" x="296" y="344" style="fill:var(--bg)">UserDetailsService</text>
+        <rect class="n" x="377" y="324" width="145" height="30" rx="8"/><text class="ts tc" x="449" y="344">AuthorizationService</text>
+        <rect class="n" x="224" y="362" width="145" height="30" rx="8"/><text class="ts tc" x="296" y="382">ConsentService</text>
+        <rect class="n" x="377" y="362" width="145" height="30" rx="8"/><text class="ts tc" x="449" y="382">ServerSettings (yml)</text>
+        <text class="ts" x="226" y="414">파란색: 직접 등록 · 흰색: 기본값</text>
+        <!-- resource server -->
+        <rect class="n-clay" x="572" y="58" width="148" height="64" rx="10"/><text class="t2 b" x="586" y="82">Resource Server</text><text class="ts" x="586" y="102">Reports API :8081</text>
+        <line class="a dash" x1="568" y1="90" x2="526" y2="90" marker-end="url(#m-ink)"/>
+        <text class="tm tc" x="547" y="80">jwks</text>
+      </svg>
+    </div>
+    <figcaption>Client 요청과 브라우저 로그인이 서로 다른 SecurityFilterChain으로 들어가요. Resource Server는 이 서버의 공개 키(JWKS)로 token을 검증해요. (<a href="#resource-server">11장</a>)</figcaption>
+  </figure>
+
+  <div class="table"><table>
+    <thead><tr><th>client_id</th><th>종류</th><th>grant type</th><th>보여 주는 것</th></tr></thead>
+    <tbody>
+      <tr><td><code>demo-web</code></td><td>confidential</td><td>authorization_code, refresh_token</td><td>동의 화면, PKCE + secret, refresh rotation, OIDC</td></tr>
+      <tr><td><code>demo-spa</code></td><td>public</td><td>authorization_code</td><td>secret 없이 PKCE만, refresh token 없음</td></tr>
+      <tr><td><code>batch-server</code></td><td>confidential</td><td>client_credentials</td><td>사용자 없는 서버 간 통신</td></tr>
+      <tr><td><code>demo-device</code></td><td>confidential</td><td>device_code</td><td>TV·CLI용 device flow</td></tr>
+    </tbody>
+  </table></div>
+  <p>사용자는 <code>alice</code>(USER)와 <code>admin</code>(USER, ADMIN) 두 명이고, 비밀번호는 둘 다 <code>password</code>예요. 완성된 코드는 저장소의 <code>examples/authorization-server</code>에 있어요.</p>
+</section>
+
+<!-- 02 -->
+<section id="setup">
+  <div class="sec-num">02</div><h2>프로젝트 만들기</h2>
+  <p><a href="https://start.spring.io">start.spring.io</a>에서 이렇게 골라요.</p>
+  <div class="table"><table>
+    <tbody>
+      <tr><td><strong>Project</strong></td><td>Gradle - Kotlin</td></tr>
+      <tr><td><strong>Language</strong></td><td>Kotlin</td></tr>
+      <tr><td><strong>Spring Boot</strong></td><td>4.2.0</td></tr>
+      <tr><td><strong>Java</strong></td><td>21</td></tr>
+      <tr><td><strong>Dependencies</strong></td><td>Spring Web, OAuth2 Authorization Server</td></tr>
+    </tbody>
+  </table></div>
+<div class="code"><div class="code-head"><span class="file">build.gradle.kts</span><span class="lang">Kotlin</span><span class="spacer"></span><button class="copy" type="button">복사</button></div><pre><code class="language-kotlin">plugins {
+    kotlin("jvm") version "2.4.21"
+    kotlin("plugin.spring") version "2.4.21"
+    id("org.springframework.boot") version "4.2.0"
+    id("io.spring.dependency-management") version "1.1.7"
+}
+
+group = "com.example"
+version = "0.0.1-SNAPSHOT"
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(21)
+    }
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    // Authorization Server (Spring Security 7에 포함된 OAuth2 Authorization Server 모듈)
+    implementation("org.springframework.boot:spring-boot-starter-security-oauth2-authorization-server")
+    implementation("org.springframework.boot:spring-boot-starter-webmvc")
+    implementation("org.jetbrains.kotlin:kotlin-reflect")
+    implementation("tools.jackson.module:jackson-module-kotlin")
+
+    testImplementation("org.springframework.boot:spring-boot-starter-security-oauth2-authorization-server-test")
+    testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
+    testImplementation("org.jetbrains.kotlin:kotlin-test-junit5")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+}
+
+kotlin {
+    compilerOptions {
+        freeCompilerArgs.addAll("-Xjsr305=strict")
+    }
+}
+
+tasks.withType&lt;Test&gt; {
+    useJUnitPlatform()
+}</code></pre></div>
+  <div class="callout tip"><span class="title">Spring Boot 4에서 바뀐 것</span>
+    <ul>
+      <li>Spring Authorization Server가 별도 프로젝트에서 <strong>Spring Security 7 안으로</strong> 들어왔어요. 의존성도 <code>spring-security-oauth2-authorization-server:7.2.0</code>으로 Spring Security와 버전이 같아요.</li>
+      <li>starter 이름이 <code>spring-boot-starter-security-oauth2-authorization-server</code>, <code>spring-boot-starter-webmvc</code>로 바뀌었어요.</li>
+      <li>Jackson 3(<code>tools.jackson</code>)이 기본이에요.</li>
+    </ul></div>
+  <p>파일은 이렇게 나눴어요.</p>
+<pre><code>src/main/kotlin/com/example/authserver/
+├── AuthorizationServerApplication.kt
+└── config/
+    ├── SecurityConfig.kt   <span class="c">// SecurityFilterChain 2개, 사용자, PasswordEncoder</span>
+    ├── ClientConfig.kt     <span class="c">// RegisteredClientRepository (client 4개)</span>
+    ├── JwkConfig.kt        <span class="c">// 서명 키(JWKSource), JwtDecoder</span>
+    └── TokenConfig.kt      <span class="c">// token claim 커스터마이징</span>
+src/main/resources/application.yml
+src/test/kotlin/com/example/authserver/AuthorizationServerTests.kt</code></pre>
+<div class="code"><div class="code-head"><span class="file">application.yml</span><span class="lang">YAML</span><span class="spacer"></span><button class="copy" type="button">복사</button></div><pre><code class="language-yaml">server:
+  port: 9000
+
+spring:
+  application:
+    name: authorization-server
+  security:
+    oauth2:
+      authorizationserver:
+        # token의 iss claim과 discovery 문서의 issuer가 이 값이 돼요.
+        issuer: http://localhost:9000
+
+logging:
+  level:
+    # 흐름을 눈으로 따라가고 싶으면 TRACE로 올려 보세요.
+    org.springframework.security: INFO</code></pre></div>
+  <p><code>issuer</code>는 token의 <code>iss</code> claim과 discovery 문서의 <code>issuer</code>가 돼요. Resource Server는 이 값과 정확히 같은지를 검사하니, 운영에서는 실제 외부 주소(<code>https://auth.example.com</code>)로 고정해요.</p>
+</section>
+
+<!-- 03 -->
+<section id="yaml">
+  <div class="sec-num">03</div><h2>가장 짧은 버전: 설정 파일만으로</h2>
+  <p>코드를 쓰기 전에, Spring Boot는 <strong>설정 파일만으로도</strong> Authorization Server를 띄워 줘요. 아래 <code>application.yml</code> 하나면 SecurityFilterChain, 서명 키, discovery까지 자동으로 구성돼요.</p>
+<div class="code"><div class="code-head"><span class="file">application.yml</span><span class="lang">설정만으로 띄우기</span><span class="spacer"></span><button class="copy" type="button">복사</button></div><pre><code class="language-yaml">spring:
+  security:
+    user:
+      name: alice
+      password: password
+    oauth2:
+      authorizationserver:
+        issuer: http://localhost:9000
+        client:
+          demo-web:
+            registration:
+              client-id: demo-web
+              client-secret: "{noop}demo-web-secret"
+              client-authentication-methods:
+                - client_secret_basic
+              authorization-grant-types:
+                - authorization_code
+                - refresh_token
+              redirect-uris:
+                - http://127.0.0.1:8080/login/oauth2/code/demo-web
+              scopes:
+                - openid
+                - profile
+            require-proof-key: true
+            require-authorization-consent: true
+          batch-server:
+            registration:
+              client-id: batch-server
+              client-secret: "{noop}batch-secret"
+              client-authentication-methods:
+                - client_secret_basic
+              authorization-grant-types:
+                - client_credentials
+              scopes:
+                - reports.read
+            token:
+              access-token-time-to-live: 5m</code></pre></div>
+  <p>이 상태로도 <code>client_credentials</code> token 발급, discovery, 브라우저 로그인 redirect까지 동작해요. 그래도 실무에서는 결국 코드로 옮기게 돼요.</p>
+  <ul>
+    <li>client를 DB에서 읽거나, token에 claim을 추가하거나, device code·PAR 같은 기능을 켜려면 bean이 필요해요.</li>
+    <li>설정 파일에 secret을 두는 대신 해시를 저장해야 해요(<code>{noop}</code>은 평문이라는 뜻).</li>
+  </ul>
+  <p>이후 장에서는 같은 서버를 Kotlin 코드로 하나씩 구성해요. bean을 직접 등록하면 Spring Boot의 자동 구성은 그만큼 물러나요.</p>
+</section>
+
+<!-- 04 -->
+<section id="chains">
+  <div class="sec-num">04</div><h2>SecurityFilterChain 두 개</h2>
+  <p>Authorization Server에는 성격이 다른 요청이 섞여 들어와요. Client가 서버끼리 보내는 token 요청과, 사람이 브라우저로 여는 로그인 화면이요. 그래서 체인을 두 개로 나눠요.</p>
+  <figure class="fig">
+    <div class="panel scroll">
+      <svg viewBox="0 0 720 210" role="img" aria-label="요청이 두 SecurityFilterChain으로 나뉘는 방식">
+        <rect class="n" x="0" y="72" width="172" height="62" rx="12"/><text class="t2 b" x="14" y="98">요청</text><text class="tm" x="14" y="118">GET /oauth2/authorize</text>
+        <line class="a draw" pathLength="1" x1="172" y1="103" x2="196" y2="103" marker-end="url(#m-ink)"/>
+        <rect class="n" x="200" y="66" width="220" height="74" rx="12"/><text class="t2 tc b" x="310" y="96">endpointsMatcher에 해당?</text><text class="tm tc" x="310" y="118">http.securityMatcher(…)</text>
+        <path class="a-sky draw" pathLength="1" d="M420,90 C448,90 448,46 476,46" marker-end="url(#m-sky)"/>
+        <text class="ts" x="440" y="44">예</text>
+        <path class="a draw" pathLength="1" d="M420,116 C448,116 448,160 476,160" marker-end="url(#m-ink)"/>
+        <text class="ts" x="436" y="186">아니요</text>
+        <rect class="n-sky" x="480" y="10" width="240" height="72" rx="12"/><text class="t2 b" x="496" y="36">① Authorization Server 체인</text><text class="ts" x="496" y="56">client 인증 · token 발급 · OIDC</text><text class="ts" x="496" y="72">curl 같은 API 요청은 401</text>
+        <rect class="n" x="480" y="126" width="240" height="72" rx="12"/><text class="t2 b" x="496" y="152">② 기본 체인</text><text class="ts" x="496" y="172">form login (/login) · 그 외 페이지</text><text class="ts" x="496" y="188">로그인 성공 → 원래 요청으로</text>
+        <line class="a-sky dash" x1="600" y1="82" x2="600" y2="122" marker-end="url(#m-sky)"/>
+        <text class="ts te" x="590" y="106">로그인 안 된 브라우저 → /login</text>
+      </svg>
+    </div>
+    <figcaption>①번 체인은 Authorization Server endpoint에만 적용되고(<code>securityMatcher</code>), 나머지는 모두 ②번으로 가요. 로그인이 필요한 브라우저는 ②번의 로그인 화면으로 보내져요.</figcaption>
+  </figure>
+<div class="code"><div class="code-head"><span class="file">config/SecurityConfig.kt</span><span class="lang">Kotlin</span><span class="spacer"></span><button class="copy" type="button">복사</button></div><pre><code class="language-kotlin">package com.example.authserver.config
+
+import org.springframework.context.annotation.Bean
+import org.springframework.context.annotation.Configuration
+import org.springframework.core.annotation.Order
+import org.springframework.http.MediaType
+import org.springframework.security.config.Customizer
+import org.springframework.security.config.annotation.web.builders.HttpSecurity
+import org.springframework.security.core.userdetails.User
+import org.springframework.security.core.userdetails.UserDetailsService
+import org.springframework.security.crypto.factory.PasswordEncoderFactories
+import org.springframework.security.crypto.password.PasswordEncoder
+import org.springframework.security.provisioning.InMemoryUserDetailsManager
+import org.springframework.security.web.SecurityFilterChain
+import org.springframework.security.web.authentication.LoginUrlAuthenticationEntryPoint
+import org.springframework.security.web.util.matcher.MediaTypeRequestMatcher
+
+@Configuration
+class SecurityConfig {
+
+    /**
+     * ① OAuth2 / OIDC endpoint 전용 체인.
+     * /oauth2/authorize, /oauth2/token, /oauth2/jwks, /.well-known/... 같은 요청만 여기로 들어와요.
+     */
+    @Bean
+    @Order(1)
+    fun authorizationServerSecurityFilterChain(http: HttpSecurity): SecurityFilterChain {
+        http
+            .oauth2AuthorizationServer { authorizationServer -&gt;
+                authorizationServer
+                    // OpenID Connect 1.0 (ID token, /userinfo, OIDC discovery)
+                    .oidc(Customizer.withDefaults())
+                    // Device Code grant (기본값은 꺼져 있어요)
+                    .deviceAuthorizationEndpoint(Customizer.withDefaults())
+                    .deviceVerificationEndpoint(Customizer.withDefaults())
+                    // PAR: 인가 요청 파라미터를 브라우저 대신 back channel로 먼저 보내기 (기본값은 꺼져 있어요)
+                    .pushedAuthorizationRequestEndpoint(Customizer.withDefaults())
+                // 이 체인은 Authorization Server endpoint 요청에만 적용돼요.
+                http.securityMatcher(authorizationServer.endpointsMatcher)
+            }
+            .authorizeHttpRequests { it.anyRequest().authenticated() }
+            // 로그인 안 한 "브라우저"가 /oauth2/authorize에 오면 로그인 페이지로 보내요.
+            // (Accept: */* 인 curl·API 요청은 redirect 대신 401을 받도록 ALL은 제외)
+            .exceptionHandling {
+                it.defaultAuthenticationEntryPointFor(
+                    LoginUrlAuthenticationEntryPoint("/login"),
+                    MediaTypeRequestMatcher(MediaType.TEXT_HTML).apply {
+                        setIgnoredMediaTypes(setOf(MediaType.ALL))
+                    },
+                )
+            }
+
+        return http.build()
+    }
+
+    /**
+     * ② 나머지 전부: 사용자 로그인 화면(/login)과 그 밖의 페이지.
+     */
+    @Bean
+    @Order(2)
+    fun defaultSecurityFilterChain(http: HttpSecurity): SecurityFilterChain {
+        http
+            .authorizeHttpRequests { it.anyRequest().authenticated() }
+            .formLogin(Customizer.withDefaults())
+
+        return http.build()
+    }
+
+    @Bean
+    fun passwordEncoder(): PasswordEncoder = PasswordEncoderFactories.createDelegatingPasswordEncoder()
+
+    /** 예제용 사용자. 실제로는 DB나 사내 IdP와 연결해요. */
+    @Bean
+    fun userDetailsService(passwordEncoder: PasswordEncoder): UserDetailsService =
+        InMemoryUserDetailsManager(
+            User.withUsername("alice")
+                .password(passwordEncoder.encodeOrThrow("password"))
+                .roles("USER")
+                .build(),
+            User.withUsername("admin")
+                .password(passwordEncoder.encodeOrThrow("password"))
+                .roles("USER", "ADMIN")
+                .build(),
+        )
+}
+
+/**
+ * Spring Security 7은 JSpecify null 표기를 써서 Kotlin에서 encode()가 String?으로 보여요.
+ * 예제 곳곳에서 쓰기 편하게 non-null로 바꿔 주는 확장 함수예요.
+ */
+fun PasswordEncoder.encodeOrThrow(rawPassword: String): String = checkNotNull(encode(rawPassword))</code></pre></div>
+  <h3>한 줄씩 보기</h3>
+  <ul>
+    <li><strong><code>http.oauth2AuthorizationServer { }</code></strong>: Spring Security 7에서 생긴 전용 DSL이에요. Spring Authorization Server 1.x 시절 예제의 <code>OAuth2AuthorizationServerConfigurer.authorizationServer()</code> + <code>.with(…)</code> 조합은 7.2에서는 쓰지 않아요.</li>
+    <li><strong><code>securityMatcher(authorizationServer.endpointsMatcher)</code></strong>: ①번 체인이 맡을 주소를 Authorization Server endpoint로 한정해요. 이게 없으면 ①번 체인이 모든 요청을 가져가서 ②번의 로그인 화면이 동작하지 않아요.</li>
+    <li><strong><code>oidc(…)</code></strong>: ID token, <code>/userinfo</code>, <code>/.well-known/openid-configuration</code>, 로그아웃(<code>/connect/logout</code>)을 켜요.</li>
+    <li><strong><code>deviceAuthorizationEndpoint</code>, <code>pushedAuthorizationRequestEndpoint</code></strong>: device code와 PAR은 <strong>기본값이 꺼져 있어서</strong> 명시적으로 켜야 해요. 켜지 않으면 <code>/oauth2/device_authorization</code> 요청이 ②번 체인으로 가서 로그인 페이지로 redirect돼요.</li>
+    <li><strong><code>MediaTypeRequestMatcher(TEXT_HTML)</code> + <code>ignoredMediaTypes(ALL)</code></strong>: 로그인 화면으로 보내는 건 HTML을 원하는 브라우저 요청만이에요. <code>Accept: */*</code>로 오는 curl이나 SDK 요청에는 redirect 대신 401을 줘야 원인을 알기 쉬워요. Spring Boot의 기본 구성도 비슷하게 처리해요.</li>
+  </ul>
+  <div class="callout"><span class="title">Kotlin DSL은?</span>
+    <p>Spring Security의 Kotlin DSL(<code>http { … }</code>)에는 아직 Authorization Server용 블록이 없어요. 그래서 이 체인은 lambda 방식으로 쓰고, Resource Server(<a href="#resource-server">11장</a>)처럼 DSL이 있는 곳은 Kotlin DSL을 써요.</p></div>
+</section>
+
+<!-- 05 -->
+<section id="users">
+  <div class="sec-num">05</div><h2>사용자 계정</h2>
+  <p>로그인 화면에서 확인할 사용자예요. 예제는 메모리에 두지만, 실제로는 DB 조회(<code>UserDetailsService</code> 구현)나 사내 IdP 연동으로 바꿔요.</p>
+<div class="code"><div class="code-head"><span class="file">config/SecurityConfig.kt</span><span class="lang">일부</span><span class="spacer"></span><button class="copy" type="button">복사</button></div><pre><code class="language-kotlin">@Bean
+fun passwordEncoder(): PasswordEncoder = PasswordEncoderFactories.createDelegatingPasswordEncoder()
+
+@Bean
+fun userDetailsService(passwordEncoder: PasswordEncoder): UserDetailsService =
+    InMemoryUserDetailsManager(
+        User.withUsername("alice")
+            .password(passwordEncoder.encodeOrThrow("password"))
+            .roles("USER")
+            .build(),
+        User.withUsername("admin")
+            .password(passwordEncoder.encodeOrThrow("password"))
+            .roles("USER", "ADMIN")
+            .build(),
+    )</code></pre></div>
+  <ul>
+    <li><code>createDelegatingPasswordEncoder()</code>는 <code>{bcrypt}$2a$10$…</code>처럼 알고리즘 이름을 앞에 붙여 저장해요. 나중에 알고리즘을 바꿔도 예전 해시를 그대로 읽을 수 있어요. client secret에도 같은 encoder를 써요.</li>
+    <li><strong><code>encodeOrThrow</code></strong>는 예제에서 만든 확장 함수예요. Spring Security 7은 JSpecify null 표기를 쓰기 때문에, Kotlin에서는 <code>encode()</code>가 <code>String?</code>으로 보여서 그대로 넘기면 컴파일 에러가 나요.</li>
+  </ul>
+</section>
+
+<!-- 06 -->
+<section id="clients">
+  <div class="sec-num">06</div><h2>Client 등록</h2>
+  <p>개념 가이드 <a href="index.html#client">5장</a>의 "Client 등록"을 코드로 한 거예요. <code>RegisteredClientRepository</code> bean에 client를 담아요.</p>
+<div class="code"><div class="code-head"><span class="file">config/ClientConfig.kt</span><span class="lang">Kotlin</span><span class="spacer"></span><button class="copy" type="button">복사</button></div><pre><code class="language-kotlin">package com.example.authserver.config
+
+import org.springframework.context.annotation.Bean
+import org.springframework.context.annotation.Configuration
+import org.springframework.security.crypto.password.PasswordEncoder
+import org.springframework.security.oauth2.core.AuthorizationGrantType
+import org.springframework.security.oauth2.core.ClientAuthenticationMethod
+import org.springframework.security.oauth2.core.oidc.OidcScopes
+import org.springframework.security.oauth2.server.authorization.client.InMemoryRegisteredClientRepository
+import org.springframework.security.oauth2.server.authorization.client.RegisteredClient
+import org.springframework.security.oauth2.server.authorization.client.RegisteredClientRepository
+import org.springframework.security.oauth2.server.authorization.settings.ClientSettings
+import org.springframework.security.oauth2.server.authorization.settings.TokenSettings
+import java.time.Duration
+import java.util.UUID
+
+@Configuration
+class ClientConfig {
+
+    @Bean
+    fun registeredClientRepository(passwordEncoder: PasswordEncoder): RegisteredClientRepository =
+        InMemoryRegisteredClientRepository(
+            webClient(passwordEncoder),
+            spaClient(),
+            batchClient(passwordEncoder),
+            deviceClient(passwordEncoder),
+        )
+
+    /** 서버에서 도는 웹앱: confidential client + 동의 화면 + refresh token rotation */
+    private fun webClient(passwordEncoder: PasswordEncoder): RegisteredClient =
+        RegisteredClient.withId(UUID.randomUUID().toString())
+            .clientId("demo-web")
+            .clientSecret(passwordEncoder.encodeOrThrow("demo-web-secret"))
+            .clientAuthenticationMethod(ClientAuthenticationMethod.CLIENT_SECRET_BASIC)
+            .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
+            .authorizationGrantType(AuthorizationGrantType.REFRESH_TOKEN)
+            .redirectUri("http://127.0.0.1:8080/login/oauth2/code/demo-web")
+            .postLogoutRedirectUri("http://127.0.0.1:8080/")
+            .scope(OidcScopes.OPENID)
+            .scope(OidcScopes.PROFILE)
+            .scope("calendar.read")
+            .scope("calendar.write")
+            .clientSettings(
+                ClientSettings.builder()
+                    .requireProofKey(true) // confidential client라도 PKCE 필수
+                    .requireAuthorizationConsent(true) // 동의 화면 표시
+                    .build(),
+            )
+            .tokenSettings(
+                TokenSettings.builder()
+                    .accessTokenTimeToLive(Duration.ofMinutes(10))
+                    .refreshTokenTimeToLive(Duration.ofDays(7))
+                    .reuseRefreshTokens(false) // refresh할 때마다 새 refresh token 발급 (rotation)
+                    .build(),
+            )
+            .build()
+
+    /** 브라우저 SPA: public client. secret이 없고 PKCE로만 보호해요. */
+    private fun spaClient(): RegisteredClient =
+        RegisteredClient.withId(UUID.randomUUID().toString())
+            .clientId("demo-spa")
+            .clientAuthenticationMethod(ClientAuthenticationMethod.NONE)
+            .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
+            .redirectUri("http://127.0.0.1:5173/callback")
+            .scope(OidcScopes.OPENID)
+            .scope("calendar.read")
+            .clientSettings(
+                ClientSettings.builder()
+                    .requireProofKey(true)
+                    .requireAuthorizationConsent(false)
+                    .build(),
+            )
+            .tokenSettings(
+                TokenSettings.builder()
+                    .accessTokenTimeToLive(Duration.ofMinutes(5))
+                    .build(),
+            )
+            .build()
+
+    /** 사용자 없이 도는 배치 서버: client credentials */
+    private fun batchClient(passwordEncoder: PasswordEncoder): RegisteredClient =
+        RegisteredClient.withId(UUID.randomUUID().toString())
+            .clientId("batch-server")
+            .clientSecret(passwordEncoder.encodeOrThrow("batch-secret"))
+            .clientAuthenticationMethod(ClientAuthenticationMethod.CLIENT_SECRET_BASIC)
+            .authorizationGrantType(AuthorizationGrantType.CLIENT_CREDENTIALS)
+            .scope("reports.read")
+            .tokenSettings(
+                TokenSettings.builder()
+                    .accessTokenTimeToLive(Duration.ofMinutes(5))
+                    .build(),
+            )
+            .build()
+
+    /**
+     * 키보드 입력이 불편한 TV·CLI: device code.
+     * 실제 기기 앱은 보통 public client지만, Spring Authorization Server는 device endpoint에서
+     * public client 인증(secret 없음)을 기본 제공하지 않아요. 예제를 단순하게 하려고 secret을 붙였어요.
+     * public client로 하려면 AuthenticationConverter/Provider를 직접 추가해야 해요.
+     */
+    private fun deviceClient(passwordEncoder: PasswordEncoder): RegisteredClient =
+        RegisteredClient.withId(UUID.randomUUID().toString())
+            .clientId("demo-device")
+            .clientSecret(passwordEncoder.encodeOrThrow("demo-device-secret"))
+            .clientAuthenticationMethod(ClientAuthenticationMethod.CLIENT_SECRET_BASIC)
+            .authorizationGrantType(AuthorizationGrantType.DEVICE_CODE)
+            .scope("calendar.read")
+            .clientSettings(
+                ClientSettings.builder()
+                    .requireAuthorizationConsent(true)
+                    .build(),
+            )
+            .build()
+}</code></pre></div>
+  <h3>설정값과 기본값</h3>
+  <div class="table"><table>
+    <thead><tr><th>설정</th><th>뜻</th><th>기본값</th><th>예제</th></tr></thead>
+    <tbody>
+      <tr><td><code>requireProofKey</code></td><td>PKCE 필수</td><td>false</td><td>true (모든 code client)</td></tr>
+      <tr><td><code>requireAuthorizationConsent</code></td><td>동의 화면 표시</td><td>false</td><td>demo-web, demo-device만 true</td></tr>
+      <tr><td><code>authorizationCodeTimeToLive</code></td><td>code 수명</td><td>5분</td><td>기본값</td></tr>
+      <tr><td><code>accessTokenTimeToLive</code></td><td>access token 수명</td><td>5분</td><td>demo-web 10분</td></tr>
+      <tr><td><code>refreshTokenTimeToLive</code></td><td>refresh token 수명</td><td><strong>60분</strong></td><td>demo-web 7일</td></tr>
+      <tr><td><code>reuseRefreshTokens</code></td><td>refresh token 재사용</td><td><strong>true</strong> (rotation 꺼짐)</td><td>false (rotation 켬)</td></tr>
+      <tr><td><code>deviceCodeTimeToLive</code></td><td>device code 수명</td><td>5분</td><td>기본값</td></tr>
+    </tbody>
+  </table></div>
+  <div class="callout warn"><span class="title">기본값 그대로 쓰면 놓치는 것</span>
+    <ul>
+      <li>refresh token rotation은 <strong>기본으로 꺼져 있어요</strong>(<code>reuseRefreshTokens = true</code>). 개념 가이드 <a href="index.html#refresh">9장</a>의 rotation을 원하면 <code>false</code>로 바꿔요.</li>
+      <li>refresh token 기본 수명은 60분이라 생각보다 짧아요.</li>
+    </ul></div>
+  <h3>예제를 돌려 보며 확인한 동작</h3>
+  <ul>
+    <li><strong>public client에는 refresh token을 주지 않아요.</strong> <code>demo-spa</code>로 token을 받으면 <code>access_token</code>, <code>id_token</code>만 와요.</li>
+    <li><strong>device code는 public client 인증을 기본 지원하지 않아요.</strong> <code>ClientAuthenticationMethod.NONE</code>으로 등록하면 <code>/oauth2/device_authorization</code>에서 client 인증이 안 돼서 401이 나요. 그래서 예제는 secret을 붙였어요. public으로 하려면 <code>AuthenticationConverter</code>·<code>AuthenticationProvider</code>를 직접 추가해야 해요.</li>
+    <li><strong>redirect URI는 정확히 일치</strong>해야 해요. 등록되지 않은 주소로 오면 redirect하지 않고 400 에러 페이지를 보여 줘요.</li>
+  </ul>
+  <p>redirect URI에 <code>localhost</code> 대신 <code>127.0.0.1</code>을 쓴 건 개념 가이드 <a href="index.html#native">14장</a>의 loopback 권고를 따른 거예요.</p>
+</section>
+
+<!-- 07 -->
+<section id="keys">
+  <div class="sec-num">07</div><h2>서명 키</h2>
+  <p>JWT token에 서명할 키예요. private key로 서명하고, public key는 <code>/oauth2/jwks</code>로 공개돼요.</p>
+<div class="code"><div class="code-head"><span class="file">config/JwkConfig.kt</span><span class="lang">Kotlin</span><span class="spacer"></span><button class="copy" type="button">복사</button></div><pre><code class="language-kotlin">package com.example.authserver.config
+
+import com.nimbusds.jose.jwk.JWKSet
+import com.nimbusds.jose.jwk.RSAKey
+import com.nimbusds.jose.jwk.source.ImmutableJWKSet
+import com.nimbusds.jose.jwk.source.JWKSource
+import com.nimbusds.jose.proc.SecurityContext
+import org.springframework.context.annotation.Bean
+import org.springframework.context.annotation.Configuration
+import org.springframework.security.config.annotation.web.configuration.OAuth2AuthorizationServerConfiguration
+import org.springframework.security.oauth2.jwt.JwtDecoder
+import java.security.KeyPairGenerator
+import java.security.interfaces.RSAPrivateKey
+import java.security.interfaces.RSAPublicKey
+import java.util.UUID
+
+@Configuration
+class JwkConfig {
+
+    /**
+     * token 서명 키. private key로 서명하고, public key는 /oauth2/jwks로 공개돼요.
+     * 예제라서 서버가 뜰 때마다 새로 만들어요. → 재시작하면 이전 token은 검증에 실패해요.
+     * 운영에서는 KMS·Vault 등에 보관한 키를 읽어 오고, kid를 바꿔 가며 rotation 해요.
+     */
+    @Bean
+    fun jwkSource(): JWKSource&lt;SecurityContext&gt; = ImmutableJWKSet(JWKSet(generateRsaKey()))
+
+    /** /userinfo 처럼 Authorization Server 자신이 access token을 검증할 때 써요. */
+    @Bean
+    fun jwtDecoder(jwkSource: JWKSource&lt;SecurityContext&gt;): JwtDecoder =
+        OAuth2AuthorizationServerConfiguration.jwtDecoder(jwkSource)
+
+    private fun generateRsaKey(): RSAKey {
+        val keyPair = KeyPairGenerator.getInstance("RSA")
+            .apply { initialize(2048) }
+            .generateKeyPair()
+        return RSAKey.Builder(keyPair.public as RSAPublicKey)
+            .privateKey(keyPair.private as RSAPrivateKey)
+            .keyID(UUID.randomUUID().toString())
+            .build()
+    }
+}</code></pre></div>
+  <ul>
+    <li>예제는 서버가 뜰 때마다 키를 새로 만들어요. 그래서 <strong>재시작하면 이전 token은 검증에 실패</strong>해요. 서버가 여러 대면 대마다 키가 달라서 더 큰 문제가 돼요.</li>
+    <li>운영에서는 KMS, Vault, keystore 파일 등에 보관한 키를 읽어 오고, <code>kid</code>를 바꿔 가며 rotation 해요(개념 가이드 <a href="index.html#tokens">8장</a>의 순서대로).</li>
+    <li>rotation 중에는 JWKS에 새 키와 예전 키를 함께 공개하고, 어떤 키로 서명할지는 token customizer에서 <code>context.jwsHeader.keyId(…)</code>로 정해요.</li>
+    <li><code>jwtDecoder</code>는 Authorization Server 자신이 <code>/userinfo</code> 요청의 access token을 검증할 때 써요.</li>
+  </ul>
+<pre><code class="language-bash">curl -s http://localhost:9000/oauth2/jwks</code></pre>
+<pre><code class="language-json">{"keys":[{"kty":"RSA","e":"AQAB","kid":"b634903a-a4a9-4390-…","n":"2BjHc0I3wSvdckXYn8Tx…"}]}</code></pre>
+</section>
+
+<!-- 08 -->
+<section id="claims">
+  <div class="sec-num">08</div><h2>token에 claim 추가</h2>
+  <p>Resource Server가 인가 판단에 쓸 정보를 token에 넣어요. <code>OAuth2TokenCustomizer</code>는 JWT를 서명하기 바로 전에 불려요.</p>
+  <figure class="fig">
+    <div class="panel scroll">
+      <svg viewBox="0 0 720 176" role="img" aria-label="token endpoint의 처리 단계">
+        <rect class="n" x="0" y="24" width="128" height="72" rx="12"/><text class="t2 tc b" x="64" y="52">POST</text><text class="tm tc" x="64" y="72">/oauth2/token</text>
+        <line class="a draw" pathLength="1" x1="128" y1="60" x2="144" y2="60" marker-end="url(#m-ink)"/>
+        <rect class="n" x="148" y="24" width="128" height="72" rx="12"/><text class="t2 tc b" x="212" y="52">① Client 인증</text><text class="ts tc" x="212" y="72">secret · PKCE</text>
+        <line class="a draw" pathLength="1" x1="276" y1="60" x2="292" y2="60" marker-end="url(#m-ink)"/>
+        <rect class="n" x="296" y="24" width="128" height="72" rx="12"/><text class="t2 tc b" x="360" y="52">② grant 검증</text><text class="ts tc" x="360" y="72">code · verifier</text>
+        <line class="a draw" pathLength="1" x1="424" y1="60" x2="440" y2="60" marker-end="url(#m-ink)"/>
+        <rect class="n-sky" x="444" y="24" width="128" height="72" rx="12"/><text class="t2 tc b" x="508" y="52">③ token 생성</text><text class="ts tc" x="508" y="72">JwtGenerator · 서명</text>
+        <line class="a draw" pathLength="1" x1="572" y1="60" x2="588" y2="60" marker-end="url(#m-ink)"/>
+        <rect class="n" x="592" y="24" width="128" height="72" rx="12"/><text class="t2 tc b" x="656" y="52">④ 저장 · 응답</text><text class="ts tc" x="656" y="72">AuthorizationService</text>
+        <line class="a-sky dash" x1="508" y1="132" x2="508" y2="100" marker-end="url(#m-sky)"/>
+        <rect class="n-ink" x="420" y="134" width="176" height="34" rx="8"/><text class="tw tc" x="508" y="156" style="font-size:12.5px">TokenCustomizer (claim 추가)</text>
+      </svg>
+    </div>
+    <figcaption>token endpoint는 Client 인증 → grant 검증 → token 생성 → 저장 순서로 처리해요. customizer는 ③단계 안에서 claim을 더해요.</figcaption>
+  </figure>
+<div class="code"><div class="code-head"><span class="file">config/TokenConfig.kt</span><span class="lang">Kotlin</span><span class="spacer"></span><button class="copy" type="button">복사</button></div><pre><code class="language-kotlin">package com.example.authserver.config
+
+import org.springframework.context.annotation.Bean
+import org.springframework.context.annotation.Configuration
+import org.springframework.security.core.Authentication
+import org.springframework.security.oauth2.core.AuthorizationGrantType
+import org.springframework.security.oauth2.core.oidc.endpoint.OidcParameterNames
+import org.springframework.security.oauth2.server.authorization.OAuth2TokenType
+import org.springframework.security.oauth2.server.authorization.token.JwtEncodingContext
+import org.springframework.security.oauth2.server.authorization.token.OAuth2TokenCustomizer
+
+@Configuration
+class TokenConfig {
+
+    /**
+     * JWT를 서명하기 직전에 claim을 추가해요.
+     * - access token: 사용자 역할(roles) → Resource Server가 인가 판단에 사용
+     * - ID token: preferred_username → Client가 화면에 표시
+     */
+    @Bean
+    fun tokenCustomizer(): OAuth2TokenCustomizer&lt;JwtEncodingContext&gt; =
+        OAuth2TokenCustomizer { context -&gt;
+            val principal = context.getPrincipal&lt;Authentication&gt;() ?: return@OAuth2TokenCustomizer
+
+            if (context.tokenType == OAuth2TokenType.ACCESS_TOKEN &amp;&amp;
+                context.authorizationGrantType != AuthorizationGrantType.CLIENT_CREDENTIALS
+            ) {
+                val roles = principal.authorities
+                    .mapNotNull { it.authority }
+                    .filter { it.startsWith("ROLE_") }
+                    .map { it.removePrefix("ROLE_") }
+                context.claims.claim("roles", roles)
+            }
+
+            if (context.tokenType.value == OidcParameterNames.ID_TOKEN) {
+                context.claims.claim("preferred_username", principal.name)
+            }
+        }
+}</code></pre></div>
+  <p>실제로 받은 token을 풀어 보면 이렇게 들어가 있어요. (alice가 <code>demo-web</code>에 <code>calendar.read</code>만 동의한 경우)</p>
+  <div class="cards">
+    <div class="card"><div class="role">access token</div>
+<pre style="margin:8px 0 0;background:transparent;border:0;padding:0"><code class="language-json">{
+  "sub": "alice",
+  "aud": "demo-web",
+  "scope": ["openid", "calendar.read"],
+  "roles": ["USER"],
+  "iss": "http://localhost:9000",
+  "exp": 1796824167,
+  "jti": "52237209-…"
+}</code></pre></div>
+    <div class="card"><div class="role">ID token</div>
+<pre style="margin:8px 0 0;background:transparent;border:0;padding:0"><code class="language-json">{
+  "sub": "alice",
+  "aud": "demo-web",
+  "azp": "demo-web",
+  "auth_time": 1796823567,
+  "nonce": "n-0S6_WzA2Mj",
+  "preferred_username": "alice",
+  "sid": "gKE5DsD4RTkg…",
+  "exp": 1796825368
+}</code></pre></div>
+  </div>
+  <div class="callout"><span class="title"><code>aud</code>의 기본값은 client_id예요</span>
+    <p>Spring Authorization Server는 access token의 <code>aud</code>에 요청한 Client의 id를 넣어요. 요청에 <code>resource</code> 파라미터(RFC 8707)를 붙여도 기본 구성에서는 바뀌지 않았어요. Resource Server가 <code>aud</code>로 "내 API용 token인가"를 검증하게 하려면 customizer에서 직접 넣어요.</p>
+<pre style="margin:10px 0 0"><code class="language-kotlin">context.claims.audience(listOf("https://reports.example.com"))</code></pre></div>
+</section>
+
+<!-- 09 -->
+<section id="run">
+  <div class="sec-num">09</div><h2>실행하고 확인하기</h2>
+<pre><code class="language-bash">cd examples/authorization-server
+./gradlew bootRun     # http://localhost:9000</code></pre>
+  <p>아래 명령은 모두 이 예제 서버에 실제로 보내서 확인한 거예요. JWT 내용을 보려고 jwt.io 같은 사이트에 token을 붙여 넣는 습관은 피하고, 로컬에서 풀어 보세요.</p>
+<div class="code"><div class="code-head"><span class="file">shell</span><span class="lang">JWT payload 보기</span><span class="spacer"></span><button class="copy" type="button">복사</button></div><pre><code class="language-bash">jwt() { python3 -c 'import sys,base64,json;p=sys.argv[1].split(".")[1];print(json.dumps(json.loads(base64.urlsafe_b64decode(p+"="*(-len(p)%4))),indent=2))' "$1"; }</code></pre></div>
+
+  <h3>1. Discovery</h3>
+<pre><code class="language-bash">curl -s http://localhost:9000/.well-known/openid-configuration</code></pre>
+<pre><code class="language-json">{
+  "issuer": "http://localhost:9000",
+  "authorization_endpoint": "http://localhost:9000/oauth2/authorize",
+  "device_authorization_endpoint": "http://localhost:9000/oauth2/device_authorization",
+  "pushed_authorization_request_endpoint": "http://localhost:9000/oauth2/par",
+  "token_endpoint": "http://localhost:9000/oauth2/token",
+  "jwks_uri": "http://localhost:9000/oauth2/jwks",
+  "userinfo_endpoint": "http://localhost:9000/userinfo",
+  "end_session_endpoint": "http://localhost:9000/connect/logout",
+  "revocation_endpoint": "http://localhost:9000/oauth2/revoke",
+  "introspection_endpoint": "http://localhost:9000/oauth2/introspect",
+  "code_challenge_methods_supported": ["S256"],
+  …
+}</code></pre>
+
+  <h3>2. Client Credentials</h3>
+<pre><code class="language-bash">curl -s -u batch-server:batch-secret \
+  -d grant_type=client_credentials \
+  -d scope=reports.read \
+  http://localhost:9000/oauth2/token</code></pre>
+<pre><code class="language-json">{
+  "access_token": "eyJraWQiOiJiNjM0OTAzYS1hNGE5…",
+  "scope": "reports.read",
+  "token_type": "Bearer",
+  "expires_in": 299
+}</code></pre>
+  <p>payload의 <code>sub</code>와 <code>aud</code>가 모두 <code>batch-server</code>예요. 사용자가 없으니 Client 자신이 주체예요. 틀리면 이렇게 와요.</p>
+  <div class="table"><table>
+    <thead><tr><th>상황</th><th>응답</th></tr></thead>
+    <tbody>
+      <tr><td>secret이 틀림</td><td><code>401</code> <code>{"error":"invalid_client"}</code></td></tr>
+      <tr><td>등록 안 된 scope (<code>scope=admin</code>)</td><td><code>400</code> <code>{"error":"invalid_scope"}</code></td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>3. Authorization Code + PKCE</h3>
+  <p>개념 가이드 <a href="index.html#flow">6장</a>의 흐름을 손으로 따라가요.</p>
+  <ol class="steps">
+    <li><span class="st">PKCE 값을 만들어요</span>
+<div class="code"><div class="code-head"><span class="file">shell</span><span class="lang">macOS · Linux</span><span class="spacer"></span><button class="copy" type="button">복사</button></div><pre><code class="language-bash">CODE_VERIFIER=$(openssl rand -base64 48 | tr -d '=+/\n' | cut -c1-64)
+CODE_CHALLENGE=$(printf '%s' "$CODE_VERIFIER" | openssl dgst -sha256 -binary | openssl base64 -A | tr '+/' '-_' | tr -d '=')
+echo "$CODE_CHALLENGE"</code></pre></div></li>
+    <li><span class="st">브라우저로 authorize endpoint를 열어요</span>
+<div class="code"><div class="code-head"><span class="file">shell</span><span class="lang">주소를 브라우저에 붙여 넣어도 돼요</span><span class="spacer"></span><button class="copy" type="button">복사</button></div><pre><code class="language-bash">open "http://localhost:9000/oauth2/authorize?response_type=code&amp;client_id=demo-web&amp;scope=openid%20profile%20calendar.read&amp;redirect_uri=http%3A%2F%2F127.0.0.1%3A8080%2Flogin%2Foauth2%2Fcode%2Fdemo-web&amp;state=xyz&amp;nonce=n-0S6_WzA2Mj&amp;code_challenge=${CODE_CHALLENGE}&amp;code_challenge_method=S256"</code></pre></div>
+      로그인 화면이 나와요. <code>alice</code> / <code>password</code>로 로그인해요.</li>
+    <li><span class="st">동의 화면에서 일부만 체크해요</span>
+      <code>profile</code>과 <code>calendar.read</code> 체크박스가 보여요(<code>openid</code>는 항상 포함). <code>calendar.read</code>만 체크하고 제출해 보세요.</li>
+    <li><span class="st">주소창에서 code를 복사해요</span>
+      <code>127.0.0.1:8080</code>에는 서버가 없어서 "연결할 수 없음" 화면이 떠요. 정상이에요. 주소창은 이렇게 돼 있어요.
+<pre><code>http://127.0.0.1:8080/login/oauth2/code/demo-web?code=x1NOxgLfhN0a…&amp;state=xyz</code></pre>
+      <code>state</code>가 보낸 값(<code>xyz</code>)과 같은지 확인하고 <code>code</code>를 복사해요. code 수명은 5분이에요.</li>
+    <li><span class="st">code를 token으로 바꿔요</span>
+<div class="code"><div class="code-head"><span class="file">shell</span><span class="spacer"></span><button class="copy" type="button">복사</button></div><pre><code class="language-bash">CODE=여기에_붙여넣기
+curl -s -u demo-web:demo-web-secret \
+  -d grant_type=authorization_code \
+  -d code="$CODE" \
+  -d redirect_uri=http://127.0.0.1:8080/login/oauth2/code/demo-web \
+  -d code_verifier="$CODE_VERIFIER" \
+  http://localhost:9000/oauth2/token</code></pre></div>
+<pre><code class="language-json">{
+  "access_token": "eyJraWQiOiI2OGNjOGNjYi1m…",
+  "refresh_token": "AWI4yRqEo3iW_zA1F-cumcKU…",
+  "scope": "openid calendar.read",
+  "id_token": "eyJraWQiOiI2OGNjOGNjYi1m…",
+  "token_type": "Bearer",
+  "expires_in": 599
+}</code></pre>
+      응답 <code>scope</code>에 <code>profile</code>이 없어요. 사용자가 체크하지 않았으니까요.</li>
+  </ol>
+  <p>여기서 일부러 틀려 보면 개념 가이드의 방어 장치가 실제로 동작하는 걸 볼 수 있어요.</p>
+  <div class="table"><table>
+    <thead><tr><th>해 본 것</th><th>결과</th></tr></thead>
+    <tbody>
+      <tr><td><code>code_verifier</code> 없이 교환</td><td><code>400</code> <code>{"error":"invalid_grant"}</code></td></tr>
+      <tr><td>엉뚱한 <code>code_verifier</code></td><td><code>400</code> <code>{"error":"invalid_grant"}</code></td></tr>
+      <tr><td>authorize에 <code>code_challenge</code> 빼기</td><td>redirect URI로 <code>error=invalid_request</code> (PKCE 필수)</td></tr>
+      <tr><td>등록 안 된 <code>redirect_uri</code></td><td>redirect 없이 <code>400</code> 에러 페이지</td></tr>
+      <tr><td>같은 code로 한 번 더 교환</td><td><code>invalid_grant</code>, 그리고 <strong>그 code로 이미 발급한 token까지 무효화</strong> (<code>/userinfo</code>가 401로 바뀜)</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>4. UserInfo</h3>
+<pre><code class="language-bash">curl -s -H "Authorization: Bearer $ACCESS_TOKEN" http://localhost:9000/userinfo</code></pre>
+<pre><code class="language-json">{"sub":"alice"}</code></pre>
+  <p><code>profile</code>에 동의하지 않았으니 <code>sub</code>만 와요. 동의 범위만큼만 돌려주는 게 보여요.</p>
+
+  <h3>5. Refresh token rotation</h3>
+<pre><code class="language-bash">curl -s -u demo-web:demo-web-secret \
+  -d grant_type=refresh_token \
+  -d refresh_token="$REFRESH_TOKEN" \
+  http://localhost:9000/oauth2/token</code></pre>
+  <div class="table"><table>
+    <thead><tr><th>순서</th><th>결과</th></tr></thead>
+    <tbody>
+      <tr><td>RT1으로 refresh</td><td><code>200</code>, 새 access token + <strong>새 refresh token(RT2)</strong></td></tr>
+      <tr><td>이미 쓴 RT1으로 다시 refresh</td><td><code>400</code> <code>invalid_grant</code></td></tr>
+      <tr><td>그 뒤 RT2로 refresh</td><td><code>200</code> (그대로 동작)</td></tr>
+    </tbody>
+  </table></div>
+  <div class="callout"><p>예전 token은 막히지만, <strong>재사용을 감지했다고 계열 전체(RT2)를 폐기하지는 않아요.</strong> 개념 가이드 <a href="index.html#refresh">9장</a>의 "재사용 시 전체 폐기"까지 원하면 <code>OAuth2AuthorizationService</code>를 감싸서 직접 구현해야 해요.</p></div>
+
+  <h3>6. 폐기와 introspection</h3>
+<pre><code class="language-bash">curl -s -u demo-web:demo-web-secret -d token="$REFRESH_TOKEN" -d token_type_hint=refresh_token \
+  http://localhost:9000/oauth2/revoke          # 200, 빈 응답
+
+curl -s -u demo-web:demo-web-secret -d token="$ACCESS_TOKEN" \
+  http://localhost:9000/oauth2/introspect</code></pre>
+<pre><code class="language-json">{"active":false}</code></pre>
+  <p>refresh token을 폐기하면 같은 인가(authorization)에 묶인 access token도 introspection에서 <code>active: false</code>가 돼요. 하지만 이 access token은 JWT라서, introspection을 하지 않고 <strong>로컬 검증만 하는 Resource Server는 <code>exp</code>까지 계속 통과</strong>시켜요. access token 수명을 짧게 두는 이유예요.</p>
+
+  <h3>7. Device Code</h3>
+<pre><code class="language-bash">curl -s -u demo-device:demo-device-secret -d scope=calendar.read \
+  http://localhost:9000/oauth2/device_authorization</code></pre>
+<pre><code class="language-json">{
+  "user_code": "NTKX-GPFV",
+  "device_code": "NZQ1hlOsL5E3Cala6cgiR-wrAos8…",
+  "verification_uri": "http://localhost:9000/oauth2/device_verification",
+  "verification_uri_complete": "http://localhost:9000/oauth2/device_verification?user_code=NTKX-GPFV",
+  "expires_in": 300
+}</code></pre>
+  <ol class="steps">
+    <li><span class="st">기기가 polling을 시작해요</span>
+<pre><code class="language-bash">curl -s -u demo-device:demo-device-secret \
+  -d grant_type=urn:ietf:params:oauth:grant-type:device_code \
+  -d device_code="$DEVICE_CODE" \
+  http://localhost:9000/oauth2/token</code></pre>
+<pre><code class="language-json">{"error":"authorization_pending","error_uri":"https://datatracker.ietf.org/doc/html/rfc8628#section-3.5"}</code></pre></li>
+    <li><span class="st">사용자가 다른 기기에서 승인해요</span>브라우저로 <code>verification_uri_complete</code>를 열고 로그인하면 "Consent required · You have provided the code NTKX-GPFV" 화면이 나와요. 동의하면 <code>/?success</code>로 이동해요.</li>
+    <li><span class="st">같은 polling이 이번엔 token을 받아요</span>1번 명령을 다시 보내면 <code>200</code>과 access token이 와요.</li>
+  </ol>
+
+  <h3>8. PAR</h3>
+<pre><code class="language-bash">curl -s -u demo-web:demo-web-secret \
+  -d response_type=code -d client_id=demo-web \
+  -d redirect_uri=http://127.0.0.1:8080/login/oauth2/code/demo-web \
+  -d scope="openid calendar.read" -d state=par-state \
+  -d code_challenge="$CODE_CHALLENGE" -d code_challenge_method=S256 \
+  http://localhost:9000/oauth2/par</code></pre>
+<pre><code class="language-json">{"request_uri":"urn:ietf:params:oauth:request_uri:FEZ4XfnNOSuRSZm0-AYIpcLNsyLwe1hkb9COWdWbvAA=___1796823888754","expires_in":299}</code></pre>
+  <p><code>201 Created</code>와 함께 <code>request_uri</code>가 와요. 브라우저에는 이것만 넘기면 돼요.</p>
+<pre><code>http://localhost:9000/oauth2/authorize?client_id=demo-web&amp;request_uri=urn:ietf:params:oauth:request_uri:FEZ4X…</code></pre>
+  <p>나머지(로그인 → code → token 교환)는 3번과 같아요. 한 번 동의한 scope는 기억돼서 이번엔 동의 화면 없이 바로 code가 와요.</p>
+</section>
+
+<!-- 10 -->
+<section id="tests">
+  <div class="sec-num">10</div><h2>테스트 코드</h2>
+  <p>위에서 손으로 확인한 동작 중 핵심을 MockMvc 통합 테스트로 고정해 둬요.</p>
+<pre><code class="language-bash">./gradlew test     # 테스트 7개 통과</code></pre>
+  <div class="table"><table>
+    <thead><tr><th>테스트</th><th>확인하는 것</th></tr></thead>
+    <tbody>
+      <tr><td>discovery 문서</td><td><code>issuer</code>, endpoint 주소, <code>S256</code></td></tr>
+      <tr><td>client credentials</td><td>token 발급, refresh token 없음</td></tr>
+      <tr><td>잘못된 secret · scope</td><td><code>invalid_client</code>(401), <code>invalid_scope</code>(400)</td></tr>
+      <tr><td>authorization code + PKCE</td><td><code>state</code> 유지, 틀린 verifier 거절, 맞는 verifier로 token</td></tr>
+      <tr><td>PKCE 누락</td><td>redirect URI로 <code>invalid_request</code></td></tr>
+      <tr><td>등록 안 된 redirect URI</td><td>redirect 없이 400</td></tr>
+    </tbody>
+  </table></div>
+  <details class="more"><summary>전체 테스트 코드 보기</summary>
+<div class="code"><div class="code-head"><span class="file">AuthorizationServerTests.kt</span><span class="lang">Kotlin</span><span class="spacer"></span><button class="copy" type="button">복사</button></div><pre><code class="language-kotlin">package com.example.authserver
+
+import org.junit.jupiter.api.Test
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
+import org.springframework.http.HttpHeaders
+import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic
+import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user
+import org.springframework.test.web.servlet.MockMvc
+import org.springframework.test.web.servlet.get
+import org.springframework.test.web.servlet.post
+import org.springframework.web.util.UriComponentsBuilder
+import java.security.MessageDigest
+import java.util.Base64
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+
+@SpringBootTest
+@AutoConfigureMockMvc
+class AuthorizationServerTests(@Autowired private val mockMvc: MockMvc) {
+
+    @Test
+    fun `discovery 문서에 issuer와 endpoint 주소가 있다`() {
+        mockMvc.get("/.well-known/openid-configuration").andExpect {
+            status { isOk() }
+            jsonPath("$.issuer") { value("http://localhost:9000") }
+            jsonPath("$.token_endpoint") { value("http://localhost:9000/oauth2/token") }
+            jsonPath("$.jwks_uri") { value("http://localhost:9000/oauth2/jwks") }
+            jsonPath("$.code_challenge_methods_supported[0]") { value("S256") }
+        }
+    }
+
+    @Test
+    fun `client credentials로 access token을 받는다 - refresh token은 없다`() {
+        mockMvc.post("/oauth2/token") {
+            with(httpBasic("batch-server", "batch-secret"))
+            param("grant_type", "client_credentials")
+            param("scope", "reports.read")
+        }.andExpect {
+            status { isOk() }
+            jsonPath("$.access_token") { exists() }
+            jsonPath("$.token_type") { value("Bearer") }
+            jsonPath("$.scope") { value("reports.read") }
+            jsonPath("$.refresh_token") { doesNotExist() }
+        }
+    }
+
+    @Test
+    fun `secret이 틀리면 invalid_client`() {
+        mockMvc.post("/oauth2/token") {
+            with(httpBasic("batch-server", "wrong-secret"))
+            param("grant_type", "client_credentials")
+        }.andExpect {
+            status { isUnauthorized() }
+            jsonPath("$.error") { value("invalid_client") }
+        }
+    }
+
+    @Test
+    fun `등록되지 않은 scope는 invalid_scope`() {
+        mockMvc.post("/oauth2/token") {
+            with(httpBasic("batch-server", "batch-secret"))
+            param("grant_type", "client_credentials")
+            param("scope", "admin")
+        }.andExpect {
+            status { isBadRequest() }
+            jsonPath("$.error") { value("invalid_scope") }
+        }
+    }
+
+    // GET /oauth2/authorize는 query string에서 파라미터를 읽어요. 그래서 param()이 아니라 queryParam()을 써요.
+
+    @Test
+    fun `authorization code + PKCE - code_verifier가 맞아야 token을 준다`() {
+        val verifier = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
+        val redirectUri = "http://127.0.0.1:5173/callback"
+
+        // ① 로그인한 alice가 authorize endpoint에 접근 → 동의가 필요 없는 client라 바로 redirect
+        val location = mockMvc.get("/oauth2/authorize") {
+            with(user("alice").roles("USER"))
+            queryParam("response_type", "code")
+            queryParam("client_id", "demo-spa")
+            queryParam("redirect_uri", redirectUri)
+            queryParam("scope", "calendar.read") // openid를 빼서 ID token 없이 PKCE만 확인
+            queryParam("state", "xyz")
+            queryParam("code_challenge", s256(verifier))
+            queryParam("code_challenge_method", "S256")
+        }.andExpect {
+            status { is3xxRedirection() }
+        }.andReturn().response.getHeader(HttpHeaders.LOCATION)
+
+        val query = UriComponentsBuilder.fromUriString(assertNotNull(location)).build().queryParams
+        assertEquals("xyz", query.getFirst("state")) // state는 그대로 돌아와야 해요
+        val code = assertNotNull(query.getFirst("code"))
+
+        // ② code_verifier가 틀리면 실패
+        mockMvc.post("/oauth2/token") {
+            param("grant_type", "authorization_code")
+            param("client_id", "demo-spa")
+            param("code", code)
+            param("redirect_uri", redirectUri)
+            param("code_verifier", "this-is-not-the-original-verifier-0123456789")
+        }.andExpect {
+            status { isBadRequest() }
+            jsonPath("$.error") { value("invalid_grant") }
+        }
+
+        // ③ 원래 code_verifier면 성공. public client라 refresh token은 없어요.
+        mockMvc.post("/oauth2/token") {
+            param("grant_type", "authorization_code")
+            param("client_id", "demo-spa")
+            param("code", code)
+            param("redirect_uri", redirectUri)
+            param("code_verifier", verifier)
+        }.andExpect {
+            status { isOk() }
+            jsonPath("$.access_token") { exists() }
+            jsonPath("$.scope") { value("calendar.read") }
+            jsonPath("$.refresh_token") { doesNotExist() }
+        }
+    }
+
+    @Test
+    fun `PKCE 없이 오면 redirect URI로 invalid_request를 돌려준다`() {
+        mockMvc.get("/oauth2/authorize") {
+            with(user("alice").roles("USER"))
+            queryParam("response_type", "code")
+            queryParam("client_id", "demo-spa")
+            queryParam("redirect_uri", "http://127.0.0.1:5173/callback")
+            queryParam("scope", "openid")
+            queryParam("state", "xyz")
+        }.andExpect {
+            status { is3xxRedirection() }
+            header { string(HttpHeaders.LOCATION, org.hamcrest.Matchers.containsString("error=invalid_request")) }
+        }
+    }
+
+    @Test
+    fun `등록되지 않은 redirect URI면 redirect하지 않고 400`() {
+        mockMvc.get("/oauth2/authorize") {
+            with(user("alice").roles("USER"))
+            queryParam("response_type", "code")
+            queryParam("client_id", "demo-spa")
+            queryParam("redirect_uri", "https://evil.example.com/callback")
+            queryParam("scope", "openid")
+            queryParam("code_challenge", s256("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"))
+            queryParam("code_challenge_method", "S256")
+        }.andExpect {
+            status { isBadRequest() }
+        }
+    }
+
+    private fun s256(verifier: String): String =
+        Base64.getUrlEncoder().withoutPadding().encodeToString(
+            MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray(Charsets.US_ASCII)),
+        )
+}</code></pre></div>
+  </details>
+  <h3>테스트하며 부딪힌 것</h3>
+  <ul>
+    <li><strong><code>/oauth2/authorize</code>는 query string을 읽어요.</strong> MockMvc의 <code>param()</code>은 query string을 채우지 않아서 400이 나요. <code>queryParam()</code>을 써야 해요.</li>
+    <li><strong>mock 사용자로는 ID token을 만들 수 없어요.</strong> <code>user("alice")</code>로 만든 인증에는 로그인 시각 정보가 없어서 <code>openid</code> scope를 넣으면 <code>authenticationTime cannot be null</code>로 실패해요. 실제 form login에는 이 정보가 들어 있어요. 그래서 PKCE 테스트는 <code>openid</code> 없이 해요.</li>
+    <li>Spring Boot 4에서는 <code>@AutoConfigureMockMvc</code>가 <code>org.springframework.boot.webmvc.test.autoconfigure</code> 패키지로 옮겨졌어요.</li>
+  </ul>
+</section>
+
+<!-- 11 -->
+<section id="resource-server">
+  <div class="sec-num">11</div><h2>Resource Server 붙이기</h2>
+  <p>발급한 token을 받는 API 쪽이에요. 새 프로젝트를 만들 때 Dependencies에 Spring Web, OAuth2 Resource Server를 고르고, 설정 몇 줄이면 돼요.</p>
+<div class="code"><div class="code-head"><span class="file">application.yml</span><span class="lang">Reports API</span><span class="spacer"></span><button class="copy" type="button">복사</button></div><pre><code class="language-yaml">server:
+  port: 8081
+
+spring:
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          # 시작할 때 discovery 문서를 읽어 jwks_uri를 찾고, iss도 검증해요.
+          issuer-uri: http://localhost:9000</code></pre></div>
+<div class="code"><div class="code-head"><span class="file">SecurityConfig.kt</span><span class="lang">Kotlin DSL</span><span class="spacer"></span><button class="copy" type="button">복사</button></div><pre><code class="language-kotlin">import org.springframework.security.config.annotation.web.invoke
+
+@Configuration
+class SecurityConfig {
+
+    @Bean
+    fun securityFilterChain(http: HttpSecurity): SecurityFilterChain {
+        http {
+            authorizeHttpRequests {
+                // scope는 "SCOPE_" 접두사가 붙은 권한으로 바뀌어요.
+                authorize("/reports/**", hasAuthority("SCOPE_reports.read"))
+                authorize(anyRequest, authenticated)
+            }
+            oauth2ResourceServer {
+                jwt { }
+            }
+        }
+        return http.build()
+    }
+}</code></pre></div>
+<div class="code"><div class="code-head"><span class="file">ReportController.kt</span><span class="spacer"></span><button class="copy" type="button">복사</button></div><pre><code class="language-kotlin">@RestController
+class ReportController {
+
+    @GetMapping("/reports")
+    fun reports(@AuthenticationPrincipal jwt: Jwt): Map&lt;String, Any?&gt; =
+        mapOf(
+            "caller" to jwt.subject,
+            "scopes" to jwt.getClaimAsStringList("scope"),
+            "reports" to listOf("2026-11", "2026-12"),
+        )
+}</code></pre></div>
+  <p>예제 Authorization Server를 켜 둔 채로 호출해 본 결과예요.</p>
+  <div class="table"><table>
+    <thead><tr><th>요청</th><th>결과</th></tr></thead>
+    <tbody>
+      <tr><td><code>batch-server</code> token (<code>reports.read</code>)</td><td><code>200</code> <code>{"caller":"batch-server","scopes":["reports.read"],…}</code></td></tr>
+      <tr><td>token 없음</td><td><code>401</code> · <code>WWW-Authenticate: Bearer resource_metadata="…"</code></td></tr>
+      <tr><td>서명이 깨진 token</td><td><code>401</code> · <code>error="invalid_token"</code> (Invalid signature)</td></tr>
+      <tr><td><code>demo-spa</code> token (<code>calendar.read</code>만)</td><td><code>403</code> · <code>error="insufficient_scope"</code></td></tr>
+    </tbody>
+  </table></div>
+  <div class="callout tip"><span class="title">Spring Security 7.2가 알아서 해 주는 것</span>
+    <p>Resource Server가 <code>/.well-known/oauth-protected-resource</code>(RFC 9728)를 자동으로 제공하고, 401 응답의 <code>WWW-Authenticate</code>에 그 주소(<code>resource_metadata</code>)를 붙여 줘요. 개념 가이드 <a href="index.html#mcp">19장</a>의 MCP 흐름 ②~③이 이거예요. 다만 기본 응답에는 <code>authorization_servers</code> 항목이 없어서, Client가 이 문서로 인가 서버를 찾아야 한다면 직접 채워야 해요.</p></div>
+  <p><code>aud</code>까지 검증하려면 Authorization Server에서 <code>aud</code>에 API 주소를 넣고(<a href="#claims">8장</a>), Resource Server에 <code>spring.security.oauth2.resourceserver.jwt.audiences</code>를 지정해요.</p>
+</section>
+
+<!-- 12 -->
+<section id="production">
+  <div class="sec-num">12</div><h2>운영 전에 바꿀 것</h2>
+  <p>예제는 모든 게 메모리에 있어서 재시작하면 사라지고, 서버를 여러 대 띄우면 서로 다른 상태를 가져요. 운영 전 체크리스트예요.</p>
+  <div class="table"><table>
+    <thead><tr><th>항목</th><th>예제</th><th>운영</th></tr></thead>
+    <tbody>
+      <tr><td><strong>Client 저장</strong></td><td><code>InMemoryRegisteredClientRepository</code></td><td><code>JdbcRegisteredClientRepository</code></td></tr>
+      <tr><td><strong>인가·token 저장</strong></td><td>기본(메모리)</td><td><code>JdbcOAuth2AuthorizationService</code></td></tr>
+      <tr><td><strong>동의 저장</strong></td><td>기본(메모리)</td><td><code>JdbcOAuth2AuthorizationConsentService</code></td></tr>
+      <tr><td><strong>서명 키</strong></td><td>기동 시 생성</td><td>KMS·Vault에 보관, <code>kid</code> rotation, JWKS에 새·옛 키 함께</td></tr>
+      <tr><td><strong>issuer</strong></td><td><code>http://localhost:9000</code></td><td>HTTPS 외부 주소로 고정. 프록시 뒤라면 forwarded header 처리</td></tr>
+      <tr><td><strong>사용자</strong></td><td>메모리 2명</td><td>DB·LDAP·사내 IdP 연동, MFA</td></tr>
+      <tr><td><strong>로그인·동의 화면</strong></td><td>기본 페이지</td><td>브랜드에 맞는 페이지 (<code>formLogin { loginPage }</code>, <code>consentPage</code>)</td></tr>
+      <tr><td><strong>세션</strong></td><td>서버 메모리</td><td>여러 대라면 Spring Session(Redis·JDBC)</td></tr>
+      <tr><td><strong>refresh token</strong></td><td>rotation 켬</td><td>rotation + 재사용 감지 시 계열 폐기 정책 결정</td></tr>
+      <tr><td><strong>관측</strong></td><td>INFO 로그</td><td>로그인·token 발급·실패 감사 로그, token endpoint rate limit</td></tr>
+    </tbody>
+  </table></div>
+  <p>JDBC 구현용 테이블 스키마는 jar 안에 들어 있어요.</p>
+<pre><code>org/springframework/security/oauth2/server/authorization/client/oauth2-registered-client-schema.sql
+org/springframework/security/oauth2/server/authorization/oauth2-authorization-schema.sql
+org/springframework/security/oauth2/server/authorization/oauth2-authorization-consent-schema.sql</code></pre>
+  <div class="cta">
+    <div>
+      <h3>개념으로 돌아가기</h3>
+      <p>예제에서 본 동작이 왜 그렇게 설계됐는지는 개념 가이드에 정리돼 있어요.</p>
+    </div>
+    <a class="go" href="index.html">개념 가이드 →</a>
+  </div>
+</section>
+
+    <footer>
+      참고: 예제 코드 examples/authorization-server, Spring Security Reference (OAuth2 Authorization Server), Spring Boot Reference (Security), RFC 6749, RFC 7636, RFC 8628, RFC 9126
+    </footer>
+  </main>
+
+  <aside class="meta">
+    <div class="meta-row"><div class="k">정리</div><div class="v">2026년 12월</div></div>
+    <div class="meta-row"><div class="k">버전</div><div class="v"><span>Spring Boot 4.2.0</span><span>Spring Security 7.2.0</span><span>Kotlin 2.4.21</span><span>JDK 21</span></div></div>
+    <div class="meta-row"><div class="k">예제</div><div class="v"><span>examples/</span><span>authorization-server</span></div></div>
+    <div class="meta-row"><div class="k">분량</div><div class="v">12개 장</div></div>
+  </aside>
+</div>
+
+<!-- ===================== 설정 한 장 (summary sheet) ===================== -->
+<dialog class="sheet" id="summary" aria-labelledby="sheet-title">
+  <div class="sheet-panel">
+    <span class="sheet-hint"><kbd>Esc</kbd> 로 닫기</span>
+    <button class="sheet-close" type="button" data-close-sheet aria-label="설정 한 장 닫기">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13"/></svg>
+    </button>
+    <div class="sheet-scroll">
+      <div class="sheet-inner">
+        <div class="sheet-head">
+          <div>
+            <div class="eyebrow">Cheat sheet</div>
+            <h2 id="sheet-title">Spring Authorization Server 설정 한 장</h2>
+          </div>
+          <div class="meta">Spring Boot 4.2 · Security 7.2<br>Kotlin 2.4 · JDK 21</div>
+        </div>
+        <p class="sheet-def">starter 하나, <mark>SecurityFilterChain 두 개</mark>, bean 네 개(client · 키 · customizer · 사용자)면 OAuth 2.1 · OIDC 서버가 떠요.</p>
+        <div class="sgrid">
+          <div class="sbox s6">
+            <h3><span class="n">01</span>의존성</h3>
+<pre style="margin:0"><code class="language-kotlin">implementation("org.springframework.boot:spring-boot-starter-security-oauth2-authorization-server")
+implementation("org.springframework.boot:spring-boot-starter-webmvc")</code></pre>
+          </div>
+          <div class="sbox s6">
+            <h3><span class="n">02</span>체인 ①의 핵심</h3>
+<pre style="margin:0"><code class="language-kotlin">http.oauth2AuthorizationServer { server ->
+    server.oidc(withDefaults())
+        .deviceAuthorizationEndpoint(withDefaults())
+        .deviceVerificationEndpoint(withDefaults())
+        .pushedAuthorizationRequestEndpoint(withDefaults())
+    http.securityMatcher(server.endpointsMatcher)
+}</code></pre>
+          </div>
+          <div class="sbox s6">
+            <h3><span class="n">03</span>endpoint</h3>
+            <div class="table"><table>
+              <tbody>
+                <tr><td><code>/oauth2/authorize</code></td><td>로그인·동의</td></tr>
+                <tr><td><code>/oauth2/token</code></td><td>token 발급·갱신</td></tr>
+                <tr><td><code>/oauth2/jwks</code></td><td>공개 키</td></tr>
+                <tr><td><code>/oauth2/introspect</code> · <code>/revoke</code></td><td>조회 · 폐기</td></tr>
+                <tr><td><code>/oauth2/device_authorization</code></td><td>device code</td></tr>
+                <tr><td><code>/oauth2/par</code></td><td>PAR</td></tr>
+                <tr><td><code>/userinfo</code> · <code>/connect/logout</code></td><td>OIDC</td></tr>
+                <tr><td><code>/.well-known/openid-configuration</code></td><td>discovery</td></tr>
+              </tbody>
+            </table></div>
+          </div>
+          <div class="sbox s6">
+            <h3><span class="n">04</span>기본값 주의</h3>
+            <div class="table"><table>
+              <thead><tr><th>설정</th><th>기본</th><th>권장</th></tr></thead>
+              <tbody>
+                <tr><td><code>reuseRefreshTokens</code></td><td>true</td><td><strong>false</strong></td></tr>
+                <tr><td><code>refreshTokenTimeToLive</code></td><td>60분</td><td>정책대로</td></tr>
+                <tr><td><code>requireProofKey</code></td><td>false</td><td><strong>true</strong></td></tr>
+                <tr><td>device · PAR endpoint</td><td>꺼짐</td><td>필요하면 켜기</td></tr>
+                <tr><td>access token <code>aud</code></td><td>client_id</td><td>API 주소</td></tr>
+              </tbody>
+            </table></div>
+          </div>
+          <div class="sbox s12">
+            <h3><span class="n">05</span>curl 모음</h3>
+<pre style="margin:0"><code class="language-bash"># client credentials
+curl -s -u batch-server:batch-secret -d grant_type=client_credentials -d scope=reports.read localhost:9000/oauth2/token
+# code → token (PKCE)
+curl -s -u demo-web:demo-web-secret -d grant_type=authorization_code -d code="$CODE" \
+  -d redirect_uri=http://127.0.0.1:8080/login/oauth2/code/demo-web -d code_verifier="$CODE_VERIFIER" localhost:9000/oauth2/token
+# refresh · revoke · introspect
+curl -s -u demo-web:demo-web-secret -d grant_type=refresh_token -d refresh_token="$RT" localhost:9000/oauth2/token
+curl -s -u demo-web:demo-web-secret -d token="$RT" localhost:9000/oauth2/revoke
+curl -s -u demo-web:demo-web-secret -d token="$AT" localhost:9000/oauth2/introspect</code></pre>
+          </div>
+          <div class="sbox s12">
+            <h3><span class="n">06</span>Kotlin에서 걸리는 것</h3>
+            <ul class="checks">
+              <li><code>PasswordEncoder.encode()</code>가 <code>String?</code> → non-null 확장 함수</li>
+              <li><code>context.getPrincipal&lt;Authentication&gt;()</code>도 nullable</li>
+              <li>AS 체인은 Kotlin DSL이 없어 lambda 방식</li>
+              <li>MockMvc는 <code>queryParam()</code>으로 authorize 호출</li>
+              <li>public client에는 refresh token 없음</li>
+              <li>device code + public client는 직접 구현 필요</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</dialog>
+
+<script type="module" src="./assets/app.js"></script>
+</body>
+</html>

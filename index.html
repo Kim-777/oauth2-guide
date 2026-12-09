@@ -4,209 +4,30 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>OAuth 2.0 한 번에 정리하기</title>
-<meta name="description" content="OAuth 2.0의 등장 배경, Authorization Code + PKCE 흐름, token, grant type, OIDC, 보안까지 한 페이지로 정리한 가이드">
+<meta name="description" content="OAuth 2.0의 등장 배경, Authorization Code + PKCE 흐름, token, grant type, OIDC, 보안, 고급 확장까지 그림과 함께 한 페이지로 정리한 가이드">
+<script>document.documentElement.classList.add('js')</script>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%278%27 fill=%27%23191919%27/%3E%3Ccircle cx=%2722%27 cy=%2722%27 r=%276%27 fill=%27%232b93d6%27/%3E%3C/svg%3E">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/jetbrains-mono@5/400.css">
-<style>
-  :root {
-    --bg: #ffffff;
-    --surface: #ffffff;
-    --soft: #f7f6f2;
-    --text: #191919;
-    --body: #2b2b2b;
-    --muted: #73726c;
-    --faint: #a3a29b;
-    --line: #e8e6df;
-    --accent: #2b93d6;
-    --accent-soft: #eaf5fc;
-    --ok: #e2706a;
-    --ok-soft: #fdf0ef;
-    --warn: #e2706a;
-    --warn-soft: #fdf0ef;
-    --bad: #d4554e;
-    --bad-soft: #fce8e7;
-    --code-bg: #f5f4ef;
-    --sans: "Pretendard", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif;
-    --serif: "Noto Serif KR", "Nanum Myeongjo", Georgia, serif;
-    --mono: "JetBrains Mono", "SF Mono", Menlo, Consolas, monospace;
-    --ease: cubic-bezier(.22,.61,.36,1);
-  }
-  * { box-sizing: border-box; }
-  html { scroll-behavior: smooth; scroll-padding-top: 90px; }
-  body {
-    margin: 0; background: var(--bg); color: var(--body);
-    font-family: var(--sans); font-size: 16.5px; line-height: 1.8;
-    word-break: keep-all; -webkit-font-smoothing: antialiased;
-  }
-  a { color: var(--text); text-decoration: underline; text-decoration-color: var(--faint); text-underline-offset: 3px; transition: text-decoration-color .2s; }
-  a:hover { text-decoration-color: var(--accent); }
-
-  /* top bar */
-  .topbar {
-    position: fixed; inset: 0 0 auto 0; z-index: 40; height: 64px;
-    display: flex; align-items: center; justify-content: space-between;
-    padding: 0 40px; background: rgba(255,255,255,.88); backdrop-filter: blur(10px);
-    border-bottom: 1px solid transparent; transition: border-color .3s;
-    font-family: var(--sans); font-size: 14px;
-  }
-  .topbar.scrolled { border-bottom-color: var(--line); }
-  .logo { font-weight: 800; font-size: 16px; letter-spacing: -.01em; color: var(--text); text-decoration: none; display: flex; align-items: center; gap: 10px; }
-  .logo-mark { width: 22px; height: 22px; border-radius: 6px; background: var(--text); position: relative; overflow: hidden; }
-  .logo-mark::after { content: ""; position: absolute; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); right: 3px; bottom: 3px; animation: pulse 3s var(--ease) infinite; }
-  @keyframes pulse { 0%,100% { transform: scale(1); } 50% { transform: scale(.65); } }
-  .pill { display: inline-block; border: 1px solid var(--line); border-radius: 999px; padding: 5px 14px; color: var(--muted); font-size: 13px; text-decoration: none; transition: background .2s, color .2s; }
-  .pill:hover { background: var(--soft); color: var(--text); }
-  .progress { position: absolute; left: 0; bottom: -1px; height: 2px; width: 0; background: var(--accent); transition: width .1s linear; }
-
-  /* current-section bar */
-  .secbar {
-    position: fixed; top: 64px; left: 0; right: 0; z-index: 35; height: 46px;
-    display: flex; align-items: center; gap: 22px; padding: 0 40px;
-    background: rgba(255,255,255,.92); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line);
-    font-family: var(--sans); font-size: 14px; color: var(--text);
-    transform: translateY(-110%); opacity: 0; transition: transform .35s var(--ease), opacity .35s var(--ease);
-  }
-  .secbar.show { transform: translateY(0); opacity: 1; }
-  .secbar .n { font-family: var(--mono); font-size: 12.5px; color: var(--faint); }
-  .secbar .t { transition: opacity .25s; }
-
-  /* hero */
-  .hero { max-width: 900px; margin: 0 auto; padding: 160px 24px 64px; text-align: center; }
-  .hero .eyebrow { font-family: var(--sans); font-size: 13px; color: var(--muted); letter-spacing: .02em; margin-bottom: 18px; }
-  .hero h1 { font-family: var(--sans); font-size: 46px; line-height: 1.2; letter-spacing: -.03em; color: var(--text); margin: 0 0 22px; font-weight: 700; }
-  .hero p { font-size: 19px; color: var(--muted); max-width: 640px; margin: 0 auto; }
-  .hero > * { opacity: 0; transform: translateY(14px); animation: rise .9s var(--ease) forwards; }
-  .hero > *:nth-child(2) { animation-delay: .12s; }
-  .hero > *:nth-child(3) { animation-delay: .24s; }
-  @keyframes rise { to { opacity: 1; transform: none; } }
-
-  /* grid */
-  .grid {
-    display: grid; grid-template-columns: 240px minmax(0, 680px) 220px;
-    justify-content: space-between; gap: 48px; max-width: 1360px; margin: 0 auto; padding: 0 40px 140px;
-  }
-  nav.toc { position: sticky; top: 130px; align-self: start; font-family: var(--sans); font-size: 13.5px; max-height: calc(100vh - 160px); overflow-y: auto; }
-  nav.toc ol { list-style: none; margin: 0; padding: 0; counter-reset: toc; }
-  nav.toc li { counter-increment: toc; border-top: 1px solid var(--line); }
-  nav.toc li:last-child { border-bottom: 1px solid var(--line); }
-  nav.toc a { display: grid; grid-template-columns: 30px 1fr; padding: 9px 0; color: var(--muted); text-decoration: none; line-height: 1.45; transition: color .2s; }
-  nav.toc a::before { content: counter(toc, decimal-leading-zero); font-family: var(--mono); font-size: 12px; color: var(--faint); padding-top: 1px; }
-  nav.toc a:hover { color: var(--text); }
-  nav.toc a.active { color: var(--text); font-weight: 600; }
-  nav.toc a.active::before { color: var(--accent); }
-
-  aside.meta { position: sticky; top: 130px; align-self: start; font-family: var(--sans); font-size: 13.5px; }
-  .meta-row { display: grid; grid-template-columns: 70px 1fr; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); }
-  .meta-row:last-child { border-bottom: 1px solid var(--line); }
-  .meta-row .k { color: var(--muted); }
-  .meta-row .v { color: var(--text); line-height: 1.7; }
-  .meta-row .v span { display: block; }
-
-  main { min-width: 0; }
-  section { padding-top: 36px; margin-bottom: 30px; }
-  .sec-num { font-family: var(--mono); font-size: 12.5px; color: var(--accent); margin-bottom: 6px; }
-  h2 { font-family: var(--sans); font-size: 30px; line-height: 1.3; letter-spacing: -.02em; color: var(--text); margin: 0 0 22px; font-weight: 700; }
-  h3 { font-family: var(--sans); font-size: 21px; letter-spacing: -.01em; color: var(--text); margin: 38px 0 12px; font-weight: 700; }
-  h4 { font-family: var(--sans); font-size: 17px; color: var(--text); margin: 26px 0 8px; font-weight: 700; }
-  p { margin: 0 0 18px; }
-  ul, ol { padding-left: 22px; margin: 0 0 18px; }
-  li { margin: 6px 0; }
-  li::marker { color: var(--faint); }
-  strong { color: var(--text); font-weight: 700; }
-
-  code { font-family: var(--mono); font-size: .8em; background: var(--code-bg); padding: 2px 6px; border-radius: 4px; color: var(--text); }
-  pre { background: var(--code-bg); border-radius: 10px; padding: 18px 20px; overflow-x: auto; margin: 0 0 22px; line-height: 1.65; }
-  pre code { background: none; padding: 0; font-size: 13px; }
-  .c { color: var(--faint); }
-  .k { color: var(--accent); }
-
-  table { width: 100%; border-collapse: collapse; margin: 0 0 26px; font-family: var(--sans); font-size: 14.5px; line-height: 1.6; display: block; overflow-x: auto; }
-  thead th { font-weight: 600; color: var(--muted); font-size: 13px; border-bottom: 1px solid var(--text); }
-  th, td { text-align: left; padding: 11px 14px 11px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
-  th { white-space: nowrap; }
-  td code, th code { font-size: .86em; }
-
-  .callout { font-family: var(--sans); font-size: 15px; line-height: 1.7; border-radius: 10px; padding: 16px 20px; margin: 0 0 22px; background: var(--accent-soft); border-left: 3px solid var(--accent); }
-  .callout.ok { background: var(--accent-soft); border-color: var(--accent); }
-  .callout.warn { background: var(--warn-soft); border-color: var(--warn); }
-  .callout.bad { background: var(--bad-soft); border-color: var(--bad); }
-  .callout p:last-child, .callout ul:last-child { margin-bottom: 0; }
-  .callout .title { font-weight: 700; color: var(--text); display: block; margin-bottom: 4px; }
-
-  .cards { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin: 0 0 24px; font-family: var(--sans); }
-  .card { border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; transition: transform .3s var(--ease), border-color .3s, box-shadow .3s; }
-  .card:hover { transform: translateY(-3px); border-color: #b9dcf3; box-shadow: 0 10px 24px -14px rgba(0,0,0,.18); }
-  .card .role { font-family: var(--mono); font-size: 12px; color: var(--accent); }
-  .card .name { font-size: 18px; font-weight: 700; color: var(--text); margin: 4px 0 6px; }
-  .card p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.6; }
-
-  .steps { counter-reset: step; list-style: none; padding: 0; }
-  .steps > li { counter-increment: step; position: relative; padding: 0 0 4px 52px; margin: 0 0 26px; }
-  .steps > li::before {
-    content: counter(step, decimal-leading-zero); position: absolute; left: 0; top: 2px;
-    font-family: var(--mono); font-size: 13px; color: var(--accent);
-    width: 36px; height: 28px; border: 1px solid var(--line); border-radius: 999px;
-    display: flex; align-items: center; justify-content: center; background: var(--bg);
-  }
-  .steps > li > .st { font-family: var(--sans); font-weight: 700; font-size: 17.5px; color: var(--text); display: block; margin-bottom: 6px; }
-
-  figure.diagram { margin: 8px 0 34px; border: 1px solid var(--line); border-radius: 14px; padding: 22px; overflow-x: auto; background: var(--surface); }
-  figure.diagram svg { display: block; min-width: 0; width: 100%; height: auto; font-family: var(--sans); }
-  figure.diagram figcaption { color: var(--muted); font-family: var(--sans); font-size: 13px; margin-top: 12px; }
-  .svg-text { fill: var(--text); }
-  .svg-muted { fill: var(--muted); }
-  .svg-line { stroke: var(--line); }
-  .svg-arrow { stroke: var(--accent); color: var(--accent) !important; }
-  .svg-arrow2 { stroke: var(--ok); color: var(--ok) !important; }
-  .svg-box { fill: var(--accent-soft); stroke: #cfe6f6; }
-  /* draw-in animation */
-  figure.diagram .draw { stroke-dasharray: 1; stroke-dashoffset: 1; }
-  figure.diagram text { opacity: 0; transition: opacity .5s var(--ease); }
-  figure.diagram g[font-weight] text { opacity: 1; }
-  figure.diagram.in .draw { animation: draw .7s var(--ease) forwards; }
-  figure.diagram.in text { opacity: 1; }
-  @keyframes draw { to { stroke-dashoffset: 0; } }
-
-  .tag { display: inline-block; font-size: 12px; font-weight: 600; padding: 1px 9px; border-radius: 999px; }
-  .tag.ok { background: var(--accent-soft); color: var(--accent); }
-  .tag.bad { background: var(--bad-soft); color: var(--bad); }
-
-  .summary { font-family: var(--sans); margin: 0; }
-  .summary dt { font-weight: 700; color: var(--text); padding-top: 14px; border-top: 1px solid var(--line); }
-  .summary dd { margin: 4px 0 14px; color: var(--muted); line-height: 1.7; }
-
-  footer { font-family: var(--sans); color: var(--muted); font-size: 13px; border-top: 1px solid var(--line); padding-top: 22px; margin-top: 70px; line-height: 1.7; }
-
-  /* scroll reveal */
-  .reveal { opacity: 0; transform: translateY(18px); transition: opacity .8s var(--ease), transform .8s var(--ease); }
-  .reveal.in { opacity: 1; transform: none; }
-  @media (prefers-reduced-motion: reduce) {
-    .reveal, .hero > * { opacity: 1 !important; transform: none !important; animation: none !important; transition: none !important; }
-    figure.diagram .draw { stroke-dashoffset: 0; animation: none !important; }
-    figure.diagram text { opacity: 1; }
-  }
-
-  @media (max-width: 1180px) {
-    .grid { grid-template-columns: 220px minmax(0, 1fr); }
-    aside.meta { display: none; }
-  }
-  @media (max-width: 820px) {
-    .topbar, .secbar { padding: 0 18px; }
-    .topbar .pill { display: none; }
-    .grid { grid-template-columns: 1fr; padding: 0 20px 100px; }
-    nav.toc { display: none; }
-    .hero { padding-top: 120px; }
-    .hero h1 { font-size: 32px; }
-    .cards { grid-template-columns: 1fr; }
-    figure.diagram svg { min-width: 680px; }
-    body { font-size: 16px; }
-  }
-</style>
+<link rel="stylesheet" href="./assets/style.css">
 </head>
 <body>
+<!-- shared arrow markers -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <marker id="m-ink" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="mk-ink"/></marker>
+    <marker id="m-sky" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="mk-sky"/></marker>
+    <marker id="m-clay" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="mk-clay"/></marker>
+    <marker id="m-olive" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="mk-olive"/></marker>
+  </defs>
+</svg>
+
 <header class="topbar" id="topbar">
   <a class="logo" href="#top"><span class="logo-mark"></span>Auth Notes</a>
-  <a class="pill" href="#summary">한 장 요약 →</a>
+  <div class="pills">
+    <a class="pill page-link" href="spring.html">Spring 실습</a>
+    <a class="pill" href="#summary" data-open-sheet>한 장 요약 →</a>
+  </div>
   <div class="progress" id="progress"></div>
 </header>
 <div class="secbar" id="secbar"><span class="n" id="secN">01</span><span class="t" id="secT"></span></div>
@@ -226,189 +47,270 @@
       <li><a href="#terms">핵심 용어</a></li>
       <li><a href="#client">Client 등록과 종류</a></li>
       <li><a href="#flow">Authorization Code + PKCE</a></li>
+      <li><a href="#errors">에러 응답 읽는 법</a></li>
       <li><a href="#tokens">Token 자세히 보기</a></li>
       <li><a href="#refresh">Refresh token</a></li>
       <li><a href="#grants">다른 grant type</a></li>
       <li><a href="#scope">Scope 설계</a></li>
       <li><a href="#oidc">OIDC</a></li>
       <li><a href="#endpoints">Endpoint와 Discovery</a></li>
+      <li><a href="#native">모바일·데스크톱 앱</a></li>
       <li><a href="#storage">브라우저 token 저장</a></li>
       <li><a href="#logout">로그아웃</a></li>
       <li><a href="#security">공격과 방어</a></li>
+      <li><a href="#advanced">고급 확장</a></li>
       <li><a href="#mcp">예시: 원격 MCP 연결</a></li>
-      <li><a href="#summary">한 장 요약</a></li>
+      <li><a href="#build">직접 만들어 보기</a></li>
+      <li><a href="#summary" data-open-sheet>한 장 요약</a></li>
     </ol>
   </nav>
 
   <main>
-<!-- 1 -->
-    <section id="why">
-      <div class="sec-num">01</div><h2>OAuth가 왜 생겼을까</h2>
-      <p>예전에는 이런 서비스가 흔했어요.</p>
-      <div class="callout warn"><p>"친구 찾기를 하려면 Gmail 아이디와 비밀번호를 입력하세요."</p></div>
-      <p>이 방식에는 문제가 많아요.</p>
+
+<!-- 01 -->
+<section id="why">
+  <div class="sec-num">01</div><h2>OAuth가 왜 생겼을까</h2>
+  <p>예전에는 이런 서비스가 흔했어요.</p>
+  <div class="callout warn"><p>"친구 찾기를 하려면 Gmail 아이디와 비밀번호를 입력하세요."</p></div>
+  <p>이 방식에는 문제가 많아요.</p>
+  <ul>
+    <li>그 서비스가 <strong>내 비밀번호를 그대로 알게 돼요.</strong> 저장하다가 유출될 수도 있어요.</li>
+    <li>연락처만 보면 되는데 <strong>메일 읽기, 삭제, 발송까지 전부 가능</strong>해져요.</li>
+    <li>그 서비스만 끊고 싶으면 <strong>비밀번호를 바꾸는 수밖에 없어요.</strong> 그러면 다른 연동도 전부 끊겨요.</li>
+  </ul>
+
+  <figure class="fig">
+    <div class="panel scroll">
+      <svg viewBox="0 0 720 350" role="img" aria-label="비밀번호를 넘기는 예전 방식과 token을 발급받는 OAuth 방식 비교">
+        <!-- before -->
+        <rect class="n" x="0" y="0" width="346" height="350" rx="14"/>
+        <text class="t" x="22" y="36">예전 방식</text>
+        <text class="ts" x="22" y="56">앱에 비밀번호를 직접 입력</text>
+        <rect class="n" x="113" y="80" width="120" height="40" rx="10"/><text class="t2 tc" x="173" y="105">사용자</text>
+        <rect class="n-clay" x="113" y="152" width="120" height="40" rx="10"/><text class="t2 tc" x="173" y="177">친구 찾기 앱</text>
+        <rect class="n" x="113" y="224" width="120" height="40" rx="10"/><text class="t2 tc" x="173" y="249">Gmail</text>
+        <line class="a-clay draw" pathLength="1" x1="173" y1="120" x2="173" y2="148" marker-end="url(#m-clay)"/>
+        <text class="ts" x="185" y="139">아이디 · 비밀번호</text>
+        <line class="a-clay draw" pathLength="1" x1="173" y1="192" x2="173" y2="220" marker-end="url(#m-clay)"/>
+        <text class="ts" x="185" y="211">같은 비밀번호로 로그인</text>
+        <text class="ts t-clay" x="22" y="292">✕ 앱이 비밀번호를 알게 돼요</text>
+        <text class="ts t-clay" x="22" y="312">✕ 메일 삭제·발송까지 전부 가능</text>
+        <text class="ts t-clay" x="22" y="332">✕ 끊으려면 비밀번호를 바꿔야 해요</text>
+        <!-- after -->
+        <rect class="n" x="374" y="0" width="346" height="350" rx="14"/>
+        <text class="t" x="396" y="36">OAuth 방식</text>
+        <text class="ts" x="396" y="56">비밀번호는 Google에만, 앱은 출입증만</text>
+        <rect class="n" x="396" y="80" width="120" height="40" rx="10"/><text class="t2 tc" x="456" y="105">사용자</text>
+        <rect class="n-sky" x="578" y="80" width="120" height="40" rx="10"/><text class="t2 tc" x="638" y="105">Google 로그인</text>
+        <line class="a-sky draw" pathLength="1" x1="516" y1="100" x2="574" y2="100" marker-end="url(#m-sky)"/>
+        <text class="ts tc" x="545" y="92">비밀번호</text>
+        <path class="a-sky draw" pathLength="1" d="M638,120 V170 H456 V220" marker-end="url(#m-sky)"/>
+        <text class="tm tc" x="547" y="162">access token</text>
+        <text class="ts tc" x="547" y="188">연락처 읽기 · 1시간</text>
+        <rect class="n" x="396" y="224" width="120" height="40" rx="10"/><text class="t2 tc" x="456" y="249">친구 찾기 앱</text>
+        <rect class="n" x="578" y="224" width="120" height="40" rx="10"/><text class="t2 tc" x="638" y="249">Contacts API</text>
+        <line class="a-sky draw" pathLength="1" x1="516" y1="244" x2="574" y2="244" marker-end="url(#m-sky)"/>
+        <text class="tm tc" x="545" y="236">token</text>
+        <text class="ts t-sky" x="396" y="292">✓ 비밀번호는 Google만 알아요</text>
+        <text class="ts t-sky" x="396" y="312">✓ 연락처 읽기만, 1시간만</text>
+        <text class="ts t-sky" x="396" y="332">✓ 이 앱만 골라서 끊을 수 있어요</text>
+      </svg>
+    </div>
+    <figcaption>같은 "친구 찾기"라도, OAuth에서는 앱이 비밀번호 대신 <strong>범위와 기한이 정해진 출입증</strong>만 받아요.</figcaption>
+  </figure>
+
+  <p>OAuth의 핵심 아이디어는 이거예요.</p>
+  <div class="callout tip"><p><strong>비밀번호는 원래 서비스(Google)에만 입력하고, 다른 앱에는 "필요한 권한만 담긴, 기한이 있는 출입증"을 발급해 준다.</strong> 이 출입증이 <code>access token</code>이에요.</p></div>
+  <p>출입증 비유를 조금 더 이어 가면 이렇게 정리돼요.</p>
+  <div class="table"><table>
+    <thead><tr><th>호텔</th><th>OAuth</th></tr></thead>
+    <tbody>
+      <tr><td>프런트에서 신분증 확인</td><td>Authorization Server에서 로그인</td></tr>
+      <tr><td>"수영장·헬스장만, 체크아웃까지"인 카드 키</td><td>scope와 만료 시각이 정해진 access token</td></tr>
+      <tr><td>카드 키를 문에 대면 열림 (누가 들고 있든)</td><td>Bearer token: 가진 사람이면 사용 가능</td></tr>
+      <tr><td>잃어버리면 프런트에서 그 카드만 정지</td><td>그 token(또는 그 앱의 연결)만 폐기</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<!-- 02 -->
+<section id="authz">
+  <div class="sec-num">02</div><h2>OAuth는 "인가"를 위한 규칙</h2>
+  <div class="table"><table>
+    <thead><tr><th>구분</th><th>질문</th><th>담당</th></tr></thead>
+    <tbody>
+      <tr><td><strong>인증</strong> (authentication)</td><td>"너 누구야?" — 신원 확인</td><td>OIDC(OpenID Connect)</td></tr>
+      <tr><td><strong>인가</strong> (authorization)</td><td>"너 이거 해도 돼?" — 권한 부여</td><td>OAuth 2.0</td></tr>
+    </tbody>
+  </table></div>
+  <p>OAuth 2.0은 "이 앱이 내 캘린더를 읽어도 된다"는 <strong>권한 위임(delegation)</strong>을 다뤄요. "이 사람이 누구다"를 증명하는 로그인 용도는 OAuth 위에 얹은 OIDC가 맡아요. (<a href="#oidc">12장</a>)</p>
+  <div class="callout"><span class="title">자주 하는 착각</span>
+    <p>"Google로 로그인"을 OAuth만으로 구현하면, access token을 받았다는 사실만으로 사용자를 로그인시키게 돼요. 하지만 access token은 <strong>어떤 Client를 위해 발급됐는지 Client가 확인할 방법이 표준에 없어요.</strong> 다른 앱용 token을 들고 와도 구분하지 못하는 거죠. 로그인에는 Client 전용으로 발급되는 ID token(OIDC)을 써야 해요.</p></div>
+</section>
+
+<!-- 03 -->
+<section id="roles">
+  <div class="sec-num">03</div><h2>등장인물 4명</h2>
+  <p>예시는 "Claude가 내 Google Calendar를 읽는 상황"으로 할게요.</p>
+  <div class="cards">
+    <div class="card"><div class="role">Resource Owner</div><div class="name">사용자</div><p>리소스의 주인이자 권한을 줄 수 있는 사람. 예: 나</p></div>
+    <div class="card"><div class="role">Client</div><div class="name">앱</div><p>리소스에 접근하려는 앱. 예: Claude</p></div>
+    <div class="card"><div class="role">Authorization Server</div><div class="name">인가 서버</div><p>로그인·동의를 받고 token을 발급해요. 예: accounts.google.com</p></div>
+    <div class="card"><div class="role">Resource Server</div><div class="name">API 서버</div><p>실제 데이터를 가지고 token을 검사해요. 예: Google Calendar API</p></div>
+  </div>
+
+  <figure class="fig">
+    <div class="panel scroll">
+      <svg viewBox="0 0 720 300" role="img" aria-label="네 등장인물 사이의 관계">
+        <rect class="n" x="30" y="20" width="210" height="64" rx="12"/>
+        <text class="tm" x="48" y="45">Resource Owner</text><text class="t" x="48" y="67">사용자 · 나</text>
+        <rect class="n-sky" x="480" y="20" width="210" height="64" rx="12"/>
+        <text class="tm" x="498" y="45">Authorization Server</text><text class="t" x="498" y="67">인가 서버 · Google 로그인</text>
+        <rect class="n" x="30" y="216" width="210" height="64" rx="12"/>
+        <text class="tm" x="48" y="241">Client</text><text class="t" x="48" y="263">앱 · Claude</text>
+        <rect class="n-clay" x="480" y="216" width="210" height="64" rx="12"/>
+        <text class="tm" x="498" y="241">Resource Server</text><text class="t" x="498" y="263">API 서버 · Calendar API</text>
+
+        <line class="a draw" pathLength="1" x1="135" y1="84" x2="135" y2="212" marker-end="url(#m-ink)"/>
+        <text class="ts" x="147" y="152">① 연결하기</text>
+        <line class="a-sky draw" pathLength="1" x1="240" y1="52" x2="476" y2="52" marker-end="url(#m-sky)"/>
+        <text class="ts tc" x="358" y="42">② 로그인 · 동의 (비밀번호는 여기만)</text>
+        <line class="a-sky draw" pathLength="1" x1="500" y1="84" x2="236" y2="214" marker-end="url(#m-sky)"/>
+        <rect class="lbl-bg" x="318" y="138" width="92" height="22" rx="4"/>
+        <text class="ts tc" x="364" y="153">③ token 발급</text>
+        <line class="a-clay draw" pathLength="1" x1="240" y1="248" x2="476" y2="248" marker-end="url(#m-clay)"/>
+        <text class="ts tc" x="358" y="238">④ token으로 API 호출</text>
+        <line class="a dash" x1="585" y1="84" x2="585" y2="212"/>
+        <text class="ts te" x="573" y="146">서명 키 공유(JWKS)</text>
+        <text class="ts te" x="573" y="164">또는 introspection</text>
+      </svg>
+    </div>
+    <figcaption>사용자는 Authorization Server에만 비밀번호를 내고, Client는 받은 token으로 Resource Server를 호출해요. 두 서버는 서명 키나 조회 API로 연결돼 있어요.</figcaption>
+  </figure>
+
+  <p>두 서버는 같은 회사가 운영하는 경우가 많지만 역할은 분리돼 있어요. 직접 서비스를 만든다면 Authorization Server는 Cognito, Okta, Keycloak, Auth0 같은 IdP(Identity Provider)에 맡기거나 Spring Authorization Server로 직접 띄우고(<a href="spring.html">실습 편</a>), 내 API 서버는 Resource Server 역할만 하는 구성이 흔해요.</p>
+</section>
+
+<!-- 04 -->
+<section id="terms">
+  <div class="sec-num">04</div><h2>핵심 용어</h2>
+  <div class="table"><table>
+    <thead><tr><th>용어</th><th>설명</th></tr></thead>
+    <tbody>
+      <tr><td><code>client_id</code></td><td>Client 앱의 아이디. 공개돼도 괜찮아요.</td></tr>
+      <tr><td><code>client_secret</code></td><td>Client 앱의 비밀번호. 서버에서 도는 앱만 가질 수 있어요.</td></tr>
+      <tr><td><code>redirect URI</code></td><td>로그인이 끝난 뒤 브라우저를 돌려보낼 주소(callback URL). 미리 등록한 주소만 허용돼요.</td></tr>
+      <tr><td><code>scope</code></td><td>요청하는 권한 범위. 예: <code>calendar.readonly</code></td></tr>
+      <tr><td><code>authorization code</code></td><td>로그인 직후 받는 일회용 교환권. 수명이 매우 짧아요(보통 1분 내외, 최대 10분).</td></tr>
+      <tr><td><code>access token</code></td><td>API 호출에 쓰는 출입증. 수명이 짧아요(수분~1시간).</td></tr>
+      <tr><td><code>refresh token</code></td><td>access token을 재발급받는 용도. 수명이 길어요.</td></tr>
+      <tr><td><code>grant type</code></td><td>token을 받는 방식의 종류.</td></tr>
+      <tr><td><code>issuer</code> (<code>iss</code>)</td><td>token을 발급한 Authorization Server의 식별자(URL).</td></tr>
+      <tr><td><code>audience</code> (<code>aud</code>)</td><td>이 token을 받아야 할 대상. access token이면 API, ID token이면 Client.</td></tr>
+      <tr><td>front channel</td><td>브라우저 주소창(redirect)을 거치는 통신. 노출되기 쉬워요.</td></tr>
+      <tr><td>back channel</td><td>서버끼리 직접 하는 HTTPS 통신. 브라우저가 내용을 보지 못해요.</td></tr>
+    </tbody>
+  </table></div>
+  <div class="callout"><p><code>client_id</code>와 <code>client_secret</code>은 <strong>사용자의 정보가 아니라 앱의 신분증</strong>이에요.</p></div>
+</section>
+
+<!-- 05 -->
+<section id="client">
+  <div class="sec-num">05</div><h2>Client 등록과 종류</h2>
+  <p>OAuth 흐름이 시작되기 전에 Client는 Authorization Server에 자신을 등록해요. 앱 이름, redirect URI, 필요한 scope 등을 등록하고 <code>client_id</code>(필요하면 <code>client_secret</code>도)를 받아요.</p>
+  <div class="table"><table>
+    <thead><tr><th></th><th>confidential client</th><th>public client</th></tr></thead>
+    <tbody>
+      <tr><td><strong>뜻</strong></td><td>비밀을 안전하게 숨길 수 있는 앱</td><td>비밀을 숨길 수 없는 앱</td></tr>
+      <tr><td><strong>예시</strong></td><td>서버에서 도는 웹앱 (NestJS, Spring 백엔드)</td><td>React SPA, 모바일·데스크톱 앱, CLI</td></tr>
+      <tr><td><strong>client_secret</strong></td><td>사용해요</td><td>사용하지 않아요</td></tr>
+    </tbody>
+  </table></div>
+  <p>React SPA의 JS 번들에 <code>client_secret</code>을 넣으면 개발자 도구로 누구나 볼 수 있어요. 그래서 이런 앱은 public client로 등록하고, 비밀 대신 <strong>PKCE</strong>로 보호해요.</p>
+
+  <h3>Client가 자신을 증명하는 방법</h3>
+  <p>confidential client는 token endpoint를 호출할 때 "내가 진짜 그 앱"이라는 걸 증명해요. 방법은 여러 가지예요.</p>
+  <div class="table"><table>
+    <thead><tr><th>방식</th><th>어떻게</th><th>메모</th></tr></thead>
+    <tbody>
+      <tr><td><code>client_secret_basic</code></td><td><code>Authorization: Basic base64(id:secret)</code> header</td><td>가장 흔해요</td></tr>
+      <tr><td><code>client_secret_post</code></td><td>form body에 <code>client_id</code>, <code>client_secret</code></td><td>basic과 같은 수준</td></tr>
+      <tr><td><code>private_key_jwt</code></td><td>Client의 private key로 서명한 짧은 JWT를 보냄</td><td>secret이 서버에 저장·전송되지 않아요 <span class="tag ok">권장</span></td></tr>
+      <tr><td><code>tls_client_auth</code></td><td>mTLS 인증서로 증명</td><td>금융권(FAPI)에서 많이 써요</td></tr>
+      <tr><td><code>none</code></td><td>증명 없음 (public client)</td><td>PKCE가 필수예요</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>등록 방식 3가지</h3>
+  <ul>
+    <li><strong>수동 등록</strong>: 개발자 콘솔에서 앱을 등록해요. 통제가 가장 쉬워요.</li>
+    <li><strong>DCR(Dynamic Client Registration)</strong>: Client가 API(<code>POST /register</code>)로 스스로 등록해요. 어떤 client가 올지 모르는 환경용이지만, 아무나 등록할 수 있어요.</li>
+    <li><strong>CIMD(Client ID Metadata Document)</strong>: <code>client_id</code> 자체를 URL로 써요. Authorization Server가 그 URL에서 client 정보를 읽어 와요. 미리 등록하지 않아도 도메인으로 신원이 확인돼요.</li>
+  </ul>
+</section>
+
+<!-- 06 -->
+<section id="flow">
+  <div class="sec-num">06</div><h2>메인 흐름: Authorization Code + PKCE</h2>
+  <p>사용자가 관여하는 거의 모든 경우(웹, 모바일, 데스크톱, MCP 연결)에 이 방식을 써요. 가장 중요한 부분이에요.</p>
+
+  <figure class="fig">
+    <div class="panel scroll">
+      <svg viewBox="0 0 900 600" role="img" aria-label="Authorization Code + PKCE sequence diagram">
+        <g>
+          <rect class="n" x="30" y="10" width="160" height="40" rx="10"/><text class="t tc" x="110" y="35">사용자(브라우저)</text>
+          <rect class="n" x="260" y="10" width="160" height="40" rx="10"/><text class="t tc" x="340" y="35">Client(앱)</text>
+          <rect class="n-sky" x="490" y="10" width="170" height="40" rx="10"/><text class="t tc" x="575" y="35">Authorization Server</text>
+          <rect class="n-clay" x="720" y="10" width="160" height="40" rx="10"/><text class="t tc" x="800" y="35">Resource Server</text>
+        </g>
+        <line class="ln" x1="110" y1="50" x2="110" y2="590"/>
+        <line class="ln" x1="340" y1="50" x2="340" y2="590"/>
+        <line class="ln" x1="575" y1="50" x2="575" y2="590"/>
+        <line class="ln" x1="800" y1="50" x2="800" y2="590"/>
+        <line class="a-sky draw" pathLength="1" x1="110" y1="90" x2="336" y2="90" marker-end="url(#m-sky)"/>
+        <text class="t2 tc" x="225" y="82">① "연결하기" 클릭</text>
+        <path class="a-sky draw" pathLength="1" d="M340,120 h50 v24 h-46" marker-end="url(#m-sky)"/>
+        <text class="t2" x="400" y="136">② state, code_verifier, code_challenge 생성</text>
+        <line class="a-sky draw" pathLength="1" x1="340" y1="185" x2="114" y2="185" marker-end="url(#m-sky)"/>
+        <text class="t2 tc" x="225" y="177">③ 로그인 페이지로 이동</text>
+        <line class="a-sky draw" pathLength="1" x1="110" y1="210" x2="571" y2="210" marker-end="url(#m-sky)"/>
+        <text class="tm tc" x="440" y="202">/authorize?client_id&amp;scope&amp;state&amp;code_challenge</text>
+        <line class="a-sky draw" pathLength="1" x1="114" y1="260" x2="571" y2="260" marker-start="url(#m-sky)" marker-end="url(#m-sky)"/>
+        <text class="t2 tc" x="340" y="252">④ 로그인 + 권한 동의 (비밀번호는 여기서만 입력)</text>
+        <line class="a-sky draw" pathLength="1" x1="575" y1="310" x2="114" y2="310" marker-end="url(#m-sky)"/>
+        <text class="t2 tc" x="340" y="302">⑤ redirect URI로 복귀 (?code=…&amp;state=…)</text>
+        <line class="a-sky draw" pathLength="1" x1="110" y1="335" x2="336" y2="335" marker-end="url(#m-sky)"/>
+        <text class="ts tc" x="225" y="352">callback 페이지 · state 확인</text>
+        <line class="a-clay draw" pathLength="1" x1="340" y1="395" x2="571" y2="395" marker-end="url(#m-clay)"/>
+        <text class="t2 tc" x="457" y="387">⑥ code + code_verifier 전송</text>
+        <text class="ts tc" x="457" y="412">서버끼리 직접 통신 (POST /token)</text>
+        <line class="a-clay draw" pathLength="1" x1="575" y1="450" x2="344" y2="450" marker-end="url(#m-clay)"/>
+        <text class="t2 tc" x="457" y="442">⑦ access token + refresh token</text>
+        <line class="a-clay draw" pathLength="1" x1="340" y1="510" x2="796" y2="510" marker-end="url(#m-clay)"/>
+        <text class="t2 tc" x="570" y="502">⑧ API 호출 (Authorization: Bearer …)</text>
+        <line class="a-clay draw" pathLength="1" x1="800" y1="560" x2="344" y2="560" marker-end="url(#m-clay)"/>
+        <text class="t2 tc" x="570" y="552">⑨ 데이터 응답</text>
+      </svg>
+    </div>
+    <figcaption><strong>하늘색</strong>은 브라우저를 거치는 front channel, <strong>주황색</strong>은 브라우저 없이 서버끼리 통신하는 back channel이에요.</figcaption>
+  </figure>
+
+  <ol class="steps">
+    <li><span class="st">사용자가 "연결하기"를 눌러요</span>
+      Claude 화면에서 "Google Calendar 연결" 버튼을 누르는 순간이에요.</li>
+
+    <li><span class="st">Client가 보안용 값을 만들어요</span>
       <ul>
-        <li>그 서비스가 <strong>내 비밀번호를 그대로 알게 돼요.</strong> 저장하다가 유출될 수도 있어요.</li>
-        <li>연락처만 보면 되는데 <strong>메일 읽기, 삭제, 발송까지 전부 가능</strong>해져요.</li>
-        <li>그 서비스만 끊고 싶으면 <strong>비밀번호를 바꾸는 수밖에 없어요.</strong> 그러면 다른 연동도 전부 끊겨요.</li>
+        <li><code>state</code>: 랜덤 문자열. 돌아온 응답이 "내가 시작한 요청의 결과"인지 확인하는 데 써요.</li>
+        <li><code>code_verifier</code>: PKCE용 랜덤 문자열(43~128자). Client만 알고 있어요.</li>
+        <li><code>code_challenge</code>: <code>code_verifier</code>를 SHA-256으로 hash한 값. 이건 밖으로 보내요.</li>
       </ul>
-      <p>OAuth의 핵심 아이디어는 이거예요.</p>
-      <div class="callout ok"><p><strong>비밀번호는 원래 서비스(Google)에만 입력하고, 다른 앱에는 "필요한 권한만 담긴, 기한이 있는 출입증"을 발급해 준다.</strong> 이 출입증이 <code>access token</code>이에요.</p></div>
-    </section>
-
-    <!-- 2 -->
-    <section id="authz">
-      <div class="sec-num">02</div><h2>OAuth는 "인가"를 위한 규칙</h2>
-      <table>
-        <thead><tr><th>구분</th><th>질문</th><th>담당</th></tr></thead>
-        <tbody>
-          <tr><td><strong>인증</strong> (authentication)</td><td>"너 누구야?" — 신원 확인</td><td>OIDC(OpenID Connect)</td></tr>
-          <tr><td><strong>인가</strong> (authorization)</td><td>"너 이거 해도 돼?" — 권한 부여</td><td>OAuth 2.0</td></tr>
-        </tbody>
-      </table>
-      <p>OAuth 2.0은 "이 앱이 내 캘린더를 읽어도 된다"는 <strong>권한 위임(delegation)</strong>을 다뤄요. "이 사람이 누구다"를 증명하는 로그인 용도는 OAuth 위에 얹은 OIDC가 맡아요. (<a href="#oidc">11장</a>)</p>
-    </section>
-
-    <!-- 3 -->
-    <section id="roles">
-      <div class="sec-num">03</div><h2>등장인물 4명</h2>
-      <p>예시는 "Claude가 내 Google Calendar를 읽는 상황"으로 할게요.</p>
-      <div class="cards">
-        <div class="card"><div class="role">Resource Owner</div><div class="name">사용자</div><p>리소스의 주인이자 권한을 줄 수 있는 사람. 예: 나</p></div>
-        <div class="card"><div class="role">Client</div><div class="name">앱</div><p>리소스에 접근하려는 앱. 예: Claude</p></div>
-        <div class="card"><div class="role">Authorization Server</div><div class="name">인가 서버</div><p>로그인·동의를 받고 token을 발급해요. 예: accounts.google.com</p></div>
-        <div class="card"><div class="role">Resource Server</div><div class="name">API 서버</div><p>실제 데이터를 가지고 token을 검사해요. 예: Google Calendar API</p></div>
-      </div>
-      <p>두 서버는 같은 회사가 운영하는 경우가 많지만 역할은 분리돼 있어요. 직접 서비스를 만든다면 Authorization Server는 Cognito, Okta, Keycloak, Auth0 같은 IdP(Identity Provider)에 맡기고, 내 API 서버는 Resource Server 역할만 하는 구성이 흔해요.</p>
-    </section>
-
-    <!-- 4 -->
-    <section id="terms">
-      <div class="sec-num">04</div><h2>핵심 용어</h2>
-      <table>
-        <thead><tr><th>용어</th><th>설명</th></tr></thead>
-        <tbody>
-          <tr><td><code>client_id</code></td><td>Client 앱의 아이디. 공개돼도 괜찮아요.</td></tr>
-          <tr><td><code>client_secret</code></td><td>Client 앱의 비밀번호. 서버에서 도는 앱만 가질 수 있어요.</td></tr>
-          <tr><td><code>redirect URI</code></td><td>로그인이 끝난 뒤 브라우저를 돌려보낼 주소(callback URL). 미리 등록한 주소만 허용돼요.</td></tr>
-          <tr><td><code>scope</code></td><td>요청하는 권한 범위. 예: <code>calendar.readonly</code></td></tr>
-          <tr><td><code>authorization code</code></td><td>로그인 직후 받는 일회용 교환권. 수명이 매우 짧아요(보통 1분 내외).</td></tr>
-          <tr><td><code>access token</code></td><td>API 호출에 쓰는 출입증. 수명이 짧아요(수분~1시간).</td></tr>
-          <tr><td><code>refresh token</code></td><td>access token을 재발급받는 용도. 수명이 길어요.</td></tr>
-          <tr><td><code>grant type</code></td><td>token을 받는 방식의 종류.</td></tr>
-        </tbody>
-      </table>
-      <div class="callout"><p><code>client_id</code>와 <code>client_secret</code>은 <strong>사용자의 정보가 아니라 앱의 신분증</strong>이에요.</p></div>
-    </section>
-
-    <!-- 5 -->
-    <section id="client">
-      <div class="sec-num">05</div><h2>Client 등록과 종류</h2>
-      <p>OAuth 흐름이 시작되기 전에 Client는 Authorization Server에 자신을 등록해요. 앱 이름, redirect URI, 필요한 scope 등을 등록하고 <code>client_id</code>(필요하면 <code>client_secret</code>도)를 받아요.</p>
-      <table>
-        <thead><tr><th></th><th>confidential client</th><th>public client</th></tr></thead>
-        <tbody>
-          <tr><td><strong>뜻</strong></td><td>비밀을 안전하게 숨길 수 있는 앱</td><td>비밀을 숨길 수 없는 앱</td></tr>
-          <tr><td><strong>예시</strong></td><td>서버에서 도는 웹앱 (NestJS, Spring 백엔드)</td><td>React SPA, 모바일·데스크톱 앱, CLI</td></tr>
-          <tr><td><strong>client_secret</strong></td><td>사용해요</td><td>사용하지 않아요</td></tr>
-        </tbody>
-      </table>
-      <p>React SPA의 JS 번들에 <code>client_secret</code>을 넣으면 개발자 도구로 누구나 볼 수 있어요. 그래서 이런 앱은 public client로 등록하고, 비밀 대신 <strong>PKCE</strong>로 보호해요.</p>
-      <h3>등록 방식 3가지</h3>
-      <ul>
-        <li><strong>수동 등록</strong>: 개발자 콘솔에서 앱을 등록해요. 통제가 가장 쉬워요.</li>
-        <li><strong>DCR(Dynamic Client Registration)</strong>: Client가 API(<code>POST /register</code>)로 스스로 등록해요. 어떤 client가 올지 모르는 환경용이지만, 아무나 등록할 수 있어요.</li>
-        <li><strong>CIMD(Client ID Metadata Document)</strong>: <code>client_id</code> 자체를 URL로 써요. Authorization Server가 그 URL에서 client 정보를 읽어 와요. 미리 등록하지 않아도 도메인으로 신원이 확인돼요.</li>
-      </ul>
-    </section>
-
-    <!-- 6 -->
-    <section id="flow">
-      <div class="sec-num">06</div><h2>메인 흐름: Authorization Code + PKCE</h2>
-      <p>사용자가 관여하는 거의 모든 경우(웹, 모바일, 데스크톱, MCP 연결)에 이 방식을 써요. 가장 중요한 부분이에요.</p>
-
-      <figure class="diagram">
-        <svg viewBox="0 0 900 600" role="img" aria-label="Authorization Code + PKCE sequence diagram">
-          <defs>
-            <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-              <path d="M0,0 L10,5 L0,10 z" fill="#2b93d6"/>
-            </marker>
-            <marker id="ah2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-              <path d="M0,0 L10,5 L0,10 z" fill="#e2706a"/>
-            </marker>
-          </defs>
-          <!-- headers -->
-          <g font-size="14" font-weight="700" text-anchor="middle">
-            <rect class="svg-box" x="30" y="10" width="160" height="40" rx="8"/>
-            <text class="svg-text" x="110" y="35">사용자(브라우저)</text>
-            <rect class="svg-box" x="260" y="10" width="160" height="40" rx="8"/>
-            <text class="svg-text" x="340" y="35">Client(앱)</text>
-            <rect class="svg-box" x="490" y="10" width="170" height="40" rx="8"/>
-            <text class="svg-text" x="575" y="35">Authorization Server</text>
-            <rect class="svg-box" x="720" y="10" width="160" height="40" rx="8"/>
-            <text class="svg-text" x="800" y="35">Resource Server</text>
-          </g>
-          <!-- lifelines -->
-          <g class="svg-line" stroke-width="2" stroke-dasharray="4 5">
-            <line x1="110" y1="50" x2="110" y2="590"/>
-            <line x1="340" y1="50" x2="340" y2="590"/>
-            <line x1="575" y1="50" x2="575" y2="590"/>
-            <line x1="800" y1="50" x2="800" y2="590"/>
-          </g>
-          <g font-size="13" class="svg-text">
-            <!-- 1 -->
-            <line pathLength="1" class="svg-arrow draw" style="color:var(--accent)" x1="110" y1="90" x2="336" y2="90" stroke-width="2" marker-end="url(#ah)"/>
-            <text x="225" y="82" text-anchor="middle">① "연결하기" 클릭</text>
-            <!-- 2 self -->
-            <path class="svg-arrow draw" pathLength="1" style="color:var(--accent)" d="M340,120 h50 v24 h-46" fill="none" stroke-width="2" marker-end="url(#ah)"/>
-            <text x="400" y="136">② state, code_verifier, code_challenge 생성</text>
-            <!-- 3 -->
-            <line pathLength="1" class="svg-arrow draw" style="color:var(--accent)" x1="340" y1="185" x2="114" y2="185" stroke-width="2" marker-end="url(#ah)"/>
-            <text x="225" y="177" text-anchor="middle">③ 로그인 페이지로 이동</text>
-            <line pathLength="1" class="svg-arrow draw" style="color:var(--accent)" x1="110" y1="210" x2="571" y2="210" stroke-width="2" marker-end="url(#ah)"/>
-            <text x="440" y="203" text-anchor="middle" class="svg-muted">/authorize?client_id&amp;scope&amp;state&amp;code_challenge</text>
-            <!-- 4 -->
-            <line pathLength="1" class="svg-arrow draw" style="color:var(--accent)" x1="114" y1="260" x2="571" y2="260" stroke-width="2" marker-start="url(#ah)" marker-end="url(#ah)"/>
-            <text x="340" y="252" text-anchor="middle">④ 로그인 + 권한 동의 (비밀번호는 여기서만 입력)</text>
-            <!-- 5 -->
-            <line pathLength="1" class="svg-arrow draw" style="color:var(--accent)" x1="575" y1="310" x2="114" y2="310" stroke-width="2" marker-end="url(#ah)"/>
-            <text x="340" y="302" text-anchor="middle">⑤ redirect URI로 복귀 (?code=…&amp;state=…)</text>
-            <line pathLength="1" class="svg-arrow draw" style="color:var(--accent)" x1="110" y1="335" x2="336" y2="335" stroke-width="2" marker-end="url(#ah)"/>
-            <text x="225" y="352" text-anchor="middle" class="svg-muted">callback 페이지 · state 확인</text>
-            <!-- 6 -->
-            <line pathLength="1" class="svg-arrow2 draw" style="color:var(--ok)" x1="340" y1="395" x2="571" y2="395" stroke-width="2" marker-end="url(#ah2)"/>
-            <text x="457" y="387" text-anchor="middle">⑥ code + code_verifier 전송</text>
-            <text x="457" y="412" text-anchor="middle" class="svg-muted">서버끼리 직접 통신 (POST /token)</text>
-            <!-- 7 -->
-            <line pathLength="1" class="svg-arrow2 draw" style="color:var(--ok)" x1="575" y1="450" x2="344" y2="450" stroke-width="2" marker-end="url(#ah2)"/>
-            <text x="457" y="442" text-anchor="middle">⑦ access token + refresh token</text>
-            <!-- 8 -->
-            <line pathLength="1" class="svg-arrow2 draw" style="color:var(--ok)" x1="340" y1="510" x2="796" y2="510" stroke-width="2" marker-end="url(#ah2)"/>
-            <text x="570" y="502" text-anchor="middle">⑧ API 호출 (Authorization: Bearer …)</text>
-            <!-- 9 -->
-            <line pathLength="1" class="svg-arrow2 draw" style="color:var(--ok)" x1="800" y1="560" x2="344" y2="560" stroke-width="2" marker-end="url(#ah2)"/>
-            <text x="570" y="552" text-anchor="middle">⑨ 데이터 응답</text>
-          </g>
-        </svg>
-        <figcaption>하늘색 화살표는 브라우저를 거치는 구간, 빨간 화살표는 브라우저 없이 서버끼리 통신하는 구간이에요.</figcaption>
-      </figure>
-
-      <ol class="steps">
-        <li><span class="st">사용자가 "연결하기"를 눌러요</span>
-          Claude 화면에서 "Google Calendar 연결" 버튼을 누르는 순간이에요.</li>
-
-        <li><span class="st">Client가 보안용 값을 만들어요</span>
-          <ul>
-            <li><code>state</code>: 랜덤 문자열. 돌아온 응답이 "내가 시작한 요청의 결과"인지 확인하는 데 써요.</li>
-            <li><code>code_verifier</code>: PKCE용 랜덤 문자열(43~128자). Client만 알고 있어요.</li>
-            <li><code>code_challenge</code>: <code>code_verifier</code>를 SHA-256으로 hash한 값. 이건 밖으로 보내요.</li>
-          </ul>
 <pre><code>code_verifier  = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"   <span class="c">// 비밀로 보관</span>
 code_challenge = BASE64URL(SHA256(code_verifier))
                = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"   <span class="c">// 밖으로 보냄</span></code></pre>
-        </li>
+    </li>
 
-        <li><span class="st">브라우저를 로그인 페이지로 보내요</span>
+    <li><span class="st">브라우저를 로그인 페이지로 보내요</span>
 <pre><code>https://accounts.google.com/authorize
   ?<span class="k">response_type</span>=code
   &amp;<span class="k">client_id</span>=claude-app
@@ -417,33 +319,33 @@ code_challenge = BASE64URL(SHA256(code_verifier))
   &amp;<span class="k">state</span>=a8f3k2x9
   &amp;<span class="k">code_challenge</span>=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM
   &amp;<span class="k">code_challenge_method</span>=S256</code></pre>
-          <ul>
-            <li><code>response_type=code</code>: "code를 받겠다"는 뜻이에요.</li>
-            <li><code>client_id</code>, <code>redirect_uri</code>: 등록된 값과 일치하는지 확인해요.</li>
-            <li><code>state</code>, <code>code_challenge</code>: 2단계에서 만든 보안 값이에요.</li>
-          </ul>
-        </li>
+      <ul>
+        <li><code>response_type=code</code>: "code를 받겠다"는 뜻이에요.</li>
+        <li><code>client_id</code>, <code>redirect_uri</code>: 등록된 값과 일치하는지 확인해요.</li>
+        <li><code>state</code>, <code>code_challenge</code>: 2단계에서 만든 보안 값이에요.</li>
+      </ul>
+    </li>
 
-        <li><span class="st">사용자가 로그인하고 동의해요</span>
-          <ul>
-            <li>로그인은 <strong>Authorization Server의 페이지</strong>에서 해요. 주소창도 <code>accounts.google.com</code>이에요.</li>
-            <li>그래서 <strong>Client는 사용자 비밀번호를 절대 보지 못해요.</strong> 이게 OAuth의 핵심이에요.</li>
-            <li>로그인 후 "Claude가 다음 권한을 요청합니다: 캘린더 보기" 같은 동의(consent) 화면이 나와요.</li>
-            <li>이 단계에서 "이 사용자가 허용 대상인가?"를 판단할 수도 있어요. 예: 회사 도메인만 허용, 특정 group만 허용.</li>
-          </ul>
-        </li>
+    <li><span class="st">사용자가 로그인하고 동의해요</span>
+      <ul>
+        <li>로그인은 <strong>Authorization Server의 페이지</strong>에서 해요. 주소창도 <code>accounts.google.com</code>이에요.</li>
+        <li>그래서 <strong>Client는 사용자 비밀번호를 절대 보지 못해요.</strong> 이게 OAuth의 핵심이에요.</li>
+        <li>로그인 후 "Claude가 다음 권한을 요청합니다: 캘린더 보기" 같은 동의(consent) 화면이 나와요. 사용자는 일부 scope만 체크할 수도 있어요.</li>
+        <li>이 단계에서 "이 사용자가 허용 대상인가?"를 판단할 수도 있어요. 예: 회사 도메인만 허용, 특정 group만 허용.</li>
+      </ul>
+    </li>
 
-        <li><span class="st">code를 들고 redirect URI로 돌아와요</span>
+    <li><span class="st">code를 들고 redirect URI로 돌아와요</span>
 <pre><code>https://claude.ai/oauth/callback?code=SplxlOBeZQQYbYS6WxSbIA&amp;state=a8f3k2x9</code></pre>
-          <p>이게 흔히 말하는 <strong>"브라우저 callback 페이지"</strong>예요.</p>
-          <div class="callout"><span class="title">왜 token이 아니라 code를 줄까?</span>
-            <p>브라우저 URL은 방문 기록, 서버 로그, 확장 프로그램, Referer header 등으로 새어 나가기 쉬워요. 그래서 이 경로로는 <strong>금방 만료되고 한 번만 쓸 수 있는 code</strong>만 넘기고, 진짜 token은 다음 단계에서 안전한 경로로 받아요.</p></div>
-          <div class="callout warn"><span class="title">state 확인</span>
-            <p>돌아온 <code>state</code>가 2단계 값과 다르면 즉시 중단해요. CSRF(Cross-Site Request Forgery, 사이트 간 요청 위조) 방지용이에요. 공격자가 <strong>자기 계정으로 받은 code</strong>를 피해자 브라우저에 주입하면, 피해자의 앱이 공격자 계정에 연결돼 버릴 수 있거든요.</p></div>
-        </li>
+      <p>이게 흔히 말하는 <strong>"브라우저 callback 페이지"</strong>예요.</p>
+      <div class="callout"><span class="title">왜 token이 아니라 code를 줄까?</span>
+        <p>브라우저 URL은 방문 기록, 서버 로그, 확장 프로그램, Referer header 등으로 새어 나가기 쉬워요. 그래서 이 경로로는 <strong>금방 만료되고 한 번만 쓸 수 있는 code</strong>만 넘기고, 진짜 token은 다음 단계에서 안전한 경로로 받아요.</p></div>
+      <div class="callout warn"><span class="title">state 확인</span>
+        <p>돌아온 <code>state</code>가 2단계 값과 다르면 즉시 중단해요. CSRF(Cross-Site Request Forgery, 사이트 간 요청 위조) 방지용이에요. 공격자가 <strong>자기 계정으로 받은 code</strong>를 피해자 브라우저에 주입하면, 피해자의 앱이 공격자 계정에 연결돼 버릴 수 있거든요.</p></div>
+    </li>
 
-        <li><span class="st">code를 token으로 교환해요</span>
-          <p>Client가 <strong>브라우저를 거치지 않고</strong> token endpoint에 직접 요청해요.</p>
+    <li><span class="st">code를 token으로 교환해요</span>
+      <p>Client가 <strong>브라우저를 거치지 않고</strong> token endpoint에 직접 요청해요.</p>
 <pre><code>POST https://oauth2.googleapis.com/token
 Content-Type: application/x-www-form-urlencoded
 
@@ -452,17 +354,17 @@ Content-Type: application/x-www-form-urlencoded
 &amp;<span class="k">redirect_uri</span>=https://claude.ai/oauth/callback
 &amp;<span class="k">client_id</span>=claude-app
 &amp;<span class="k">code_verifier</span>=dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk</code></pre>
-          <p>confidential client라면 <code>client_secret</code>(또는 private key로 서명한 증명)도 함께 보내요. Authorization Server는 이렇게 검사해요.</p>
-          <ol>
-            <li>code가 유효하고, 아직 안 쓰였고, 이 <code>client_id</code>에게 발급된 게 맞는지</li>
-            <li><code>redirect_uri</code>가 3단계 값과 같은지</li>
-            <li><strong><code>SHA256(code_verifier)</code>가 3단계에서 받은 <code>code_challenge</code>와 같은지</strong> ← PKCE 검증</li>
-          </ol>
-          <div class="callout ok"><span class="title">PKCE(Proof Key for Code Exchange)가 막는 것</span>
-            <p>공격자가 5단계에서 code를 가로채도, 원래 <code>code_verifier</code>를 모르니 token으로 바꿀 수 없어요. hash는 거꾸로 풀 수 없어서 <code>code_challenge</code>만으로는 <code>code_verifier</code>를 알아낼 수 없거든요.</p></div>
-        </li>
+      <p>confidential client라면 <code>client_secret</code>(또는 private key로 서명한 증명)도 함께 보내요. Authorization Server는 이렇게 검사해요.</p>
+      <ol>
+        <li>code가 유효하고, 아직 안 쓰였고, 이 <code>client_id</code>에게 발급된 게 맞는지</li>
+        <li><code>redirect_uri</code>가 3단계 값과 같은지</li>
+        <li><strong><code>SHA256(code_verifier)</code>가 3단계에서 받은 <code>code_challenge</code>와 같은지</strong> ← PKCE 검증</li>
+      </ol>
+      <div class="callout ok"><span class="title">PKCE(Proof Key for Code Exchange)가 막는 것</span>
+        <p>공격자가 5단계에서 code를 가로채도, 원래 <code>code_verifier</code>를 모르니 token으로 바꿀 수 없어요. hash는 거꾸로 풀 수 없어서 <code>code_challenge</code>만으로는 <code>code_verifier</code>를 알아낼 수 없거든요.</p></div>
+    </li>
 
-        <li><span class="st">token을 받아요</span>
+    <li><span class="st">token을 받아요</span>
 <pre><code>{
   "access_token": "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9...",
   "token_type": "Bearer",
@@ -470,309 +372,986 @@ Content-Type: application/x-www-form-urlencoded
   "refresh_token": "1//0gLk8xBtZp8...",
   "scope": "calendar.readonly"
 }</code></pre>
-        </li>
+      <p>응답의 <code>scope</code>는 요청한 것과 다를 수 있어요(사용자가 일부만 동의한 경우). Client는 이 값을 기준으로 동작해야 해요.</p>
+    </li>
 
-        <li><span class="st">API를 호출해요</span>
+    <li><span class="st">API를 호출해요</span>
 <pre><code>GET https://www.googleapis.com/calendar/v3/calendars/primary/events
 Authorization: Bearer eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9...</code></pre>
-          <p>Resource Server는 token을 검증하고, scope가 맞으면 데이터를 돌려줘요.</p>
-        </li>
-      </ol>
-    </section>
+      <p>Resource Server는 token을 검증하고, scope가 맞으면 데이터를 돌려줘요.</p>
+    </li>
+  </ol>
 
-    <!-- 7 -->
-    <section id="tokens">
-      <div class="sec-num">07</div><h2>Token 자세히 보기</h2>
-      <h3>access token의 두 가지 형태</h3>
-      <h4>1. JWT(JSON Web Token)</h4>
-      <p><code>header.payload.signature</code> 세 부분으로 돼 있어요. payload에는 이런 claim(정보)이 들어 있어요.</p>
-<pre><code>{
-  "iss": "https://auth.example.com",   <span class="c">// 발급자 (issuer)</span>
-  "sub": "user_12345",                  <span class="c">// 사용자 식별자 (subject)</span>
-  "aud": "https://api.example.com",     <span class="c">// 이 token을 쓸 대상 (audience)</span>
-  "scope": "calendar.readonly",
-  "exp": 1765289400,                    <span class="c">// 만료 시각</span>
-  "iat": 1765285800,                    <span class="c">// 발급 시각</span>
-  "client_id": "claude-app"
-}</code></pre>
-      <ul>
-        <li>Authorization Server가 <strong>자기 private key로 서명</strong>해서 발급해요.</li>
-        <li>Resource Server는 공개된 public key 목록(JWKS(JSON Web Key Set))으로 서명을 검증해요.</li>
-        <li><strong>장점</strong>: 매번 Authorization Server에 묻지 않고 스스로 검증할 수 있어서 빨라요.</li>
-        <li><strong>단점</strong>: 만료 전에 강제로 무효화하기 어려워요. 그래서 수명을 짧게 둬요.</li>
-      </ul>
-      <div class="callout warn"><p>JWT payload는 <strong>암호화가 아니라 인코딩</strong>이에요. 누구나 열어 볼 수 있으니 민감한 정보를 넣으면 안 돼요.</p></div>
+  <h3>PKCE를 그림으로</h3>
+  <figure class="fig">
+    <div class="panel scroll">
+      <svg viewBox="0 0 720 290" role="img" aria-label="PKCE 검증 과정과 code를 훔친 공격자가 실패하는 과정">
+        <rect class="n" x="556" y="16" width="164" height="272" rx="12"/>
+        <text class="t2 tc b" x="638" y="42">Authorization Server</text>
+        <line class="ln" x1="568" y1="108" x2="708" y2="108"/>
+        <line class="ln" x1="568" y1="208" x2="708" y2="208"/>
+        <!-- row 1 -->
+        <rect class="n-sky" x="0" y="44" width="150" height="52" rx="10"/>
+        <text class="tmi tc" x="75" y="66">code_verifier</text><text class="ts tc" x="75" y="85">랜덤 문자열 · 비밀</text>
+        <line class="a draw" pathLength="1" x1="150" y1="70" x2="184" y2="70" marker-end="url(#m-ink)"/>
+        <rect class="n-ink" x="188" y="56" width="84" height="28" rx="14"/><text class="tw tc" x="230" y="75" style="font-size:12px">SHA-256</text>
+        <line class="a draw" pathLength="1" x1="272" y1="70" x2="304" y2="70" marker-end="url(#m-ink)"/>
+        <rect class="n" x="308" y="44" width="150" height="52" rx="10"/>
+        <text class="tmi tc" x="383" y="66">code_challenge</text><text class="ts tc" x="383" y="85">밖으로 보내도 안전</text>
+        <line class="a-sky draw" pathLength="1" x1="458" y1="70" x2="552" y2="70" marker-end="url(#m-sky)"/>
+        <text class="ts tc" x="505" y="62">③ authorize</text>
+        <text class="ts tc" x="638" y="76">challenge 저장</text>
+        <!-- row 2 -->
+        <rect class="n" x="0" y="134" width="190" height="52" rx="10"/>
+        <text class="t2 tc b" x="95" y="155">Client</text><text class="tm tc" x="95" y="174">code + code_verifier</text>
+        <line class="a-clay draw" pathLength="1" x1="190" y1="160" x2="552" y2="160" marker-end="url(#m-clay)"/>
+        <text class="ts tc" x="371" y="152">⑥ POST /token</text>
+        <text class="tm tc" x="638" y="146">SHA256(verifier)</text>
+        <text class="tm tc" x="638" y="163">== challenge ?</text>
+        <text class="ts tc b t-sky" x="638" y="184">✓ 일치 → token 발급</text>
+        <!-- row 3 -->
+        <rect class="n-clay" x="0" y="226" width="190" height="52" rx="10"/>
+        <text class="t2 tc b" x="95" y="247">공격자</text><text class="ts tc" x="95" y="266">가로챈 code만 있음</text>
+        <line class="a-clay dash" x1="190" y1="252" x2="552" y2="252" marker-end="url(#m-clay)"/>
+        <text class="ts tc" x="371" y="244">code만 전송 (verifier 없음)</text>
+        <text class="ts tc b t-clay" x="638" y="248">✕ invalid_grant</text>
+        <text class="ts tc" x="638" y="266">hash를 되돌릴 수 없어요</text>
+      </svg>
+    </div>
+    <figcaption>밖으로 나가는 건 hash(<code>code_challenge</code>)뿐이에요. token을 받으려면 hash의 원본(<code>code_verifier</code>)이 필요하고, 그건 Client만 갖고 있어요.</figcaption>
+  </figure>
+  <p>PKCE는 원래 public client용으로 나왔지만, 지금은 <strong>confidential client에도 쓰는 것이 권장</strong>돼요(RFC 9700, OAuth 2.1). secret이 있어도 code 주입 공격은 막지 못하거든요.</p>
+</section>
 
-      <h4>2. Opaque token</h4>
-      <ul>
-        <li>의미 없는 랜덤 문자열이에요. 예: <code>8xLOxBtZp8kQ2...</code></li>
-        <li>Resource Server가 introspection endpoint에 "이 token 유효해?"라고 물어봐요.</li>
-        <li><strong>장점</strong>: 즉시 무효화가 가능해요. <strong>단점</strong>: 요청마다 네트워크 호출이 생겨요(보통 캐시로 완화).</li>
-      </ul>
+<!-- 07 -->
+<section id="errors">
+  <div class="sec-num">07</div><h2>에러 응답 읽는 법</h2>
+  <p>OAuth의 에러는 <strong>어디서 났느냐</strong>에 따라 돌아오는 방식이 달라요.</p>
 
-      <h3>Resource Server가 꼭 확인해야 할 것</h3>
-      <ol>
-        <li><strong>서명</strong>이 유효한가 (JWT라면)</li>
-        <li><strong>만료(<code>exp</code>)</strong>되지 않았는가</li>
-        <li><strong>발급자(<code>iss</code>)</strong>가 신뢰하는 Authorization Server인가</li>
-        <li><strong>대상(<code>aud</code>)</strong>이 나(이 API)인가 ← 자주 빠뜨리는데 중요해요</li>
-        <li><strong>scope</strong>가 이 API에 필요한 권한을 포함하는가</li>
-      </ol>
+  <h3>authorize 단계 (브라우저)</h3>
+  <p>사용자가 거절하거나 요청이 잘못되면, Authorization Server는 <strong>redirect URI로 에러를 붙여</strong> 돌려보내요. <code>state</code>도 그대로 붙어 와요.</p>
+<pre><code>https://claude.ai/oauth/callback
+  ?<span class="k">error</span>=access_denied
+  &amp;<span class="k">error_description</span>=The+user+denied+the+request
+  &amp;<span class="k">state</span>=a8f3k2x9</code></pre>
+  <div class="callout warn"><span class="title">예외: client_id나 redirect_uri가 틀린 경우</span>
+    <p>이때는 redirect하지 <strong>않고</strong> Authorization Server 자신의 에러 화면을 보여 줘요. 검증되지 않은 주소로 사용자를 보내면 그 자체가 open redirect 공격이 되니까요.</p></div>
 
-      <h3>Bearer token의 의미</h3>
-      <p>"Bearer"는 <strong>"소지자"</strong>라는 뜻이에요. token을 가진 사람이면 누구든 쓸 수 있다는 의미예요. 현금과 비슷해요.</p>
-      <ul>
-        <li>반드시 HTTPS로만 보내요.</li>
-        <li>URL query string에 넣지 않아요(로그에 남아요).</li>
-        <li>수명을 짧게 둬요.</li>
-      </ul>
-    </section>
+  <h3>token 단계 (서버끼리)</h3>
+  <p>HTTP 400(인증 실패는 401)과 JSON body로 돌아와요.</p>
+<pre><code>HTTP/1.1 400 Bad Request
+Content-Type: application/json
 
-    <!-- 8 -->
-    <section id="refresh">
-      <div class="sec-num">08</div><h2>Refresh token</h2>
-      <p>access token이 만료될 때마다 사용자를 다시 로그인시키면 불편하니까 refresh token으로 새로 받아요.</p>
+{ "error": "invalid_grant" }</code></pre>
+  <div class="table"><table>
+    <thead><tr><th>error</th><th>뜻</th><th>흔한 원인</th></tr></thead>
+    <tbody>
+      <tr><td><code>invalid_request</code></td><td>필수 파라미터 누락·중복</td><td>PKCE가 필수인데 <code>code_challenge</code>를 빠뜨림</td></tr>
+      <tr><td><code>invalid_client</code></td><td>Client 인증 실패 (401)</td><td>secret 오타, 인증 방식 불일치</td></tr>
+      <tr><td><code>invalid_grant</code></td><td>grant(code, refresh token 등)가 유효하지 않음</td><td>code 만료·재사용, <code>code_verifier</code> 불일치, <code>redirect_uri</code> 불일치, refresh token 폐기</td></tr>
+      <tr><td><code>unauthorized_client</code></td><td>이 Client에게 허용되지 않은 grant type</td><td>등록할 때 grant type을 안 켬</td></tr>
+      <tr><td><code>unsupported_grant_type</code></td><td>서버가 모르는 grant type</td><td>오타, 비활성화된 기능</td></tr>
+      <tr><td><code>invalid_scope</code></td><td>등록되지 않았거나 허용되지 않은 scope</td><td>Client 등록에 없는 scope 요청</td></tr>
+    </tbody>
+  </table></div>
+  <div class="callout"><span class="title"><code>invalid_grant</code>는 원인이 여러 개예요</span>
+    <p>보안상 서버는 "verifier가 틀렸다"처럼 자세히 알려 주지 않는 경우가 많아요. 응답만으로는 구분이 안 되니 Authorization Server 로그를 같이 봐야 해요.</p></div>
+
+  <h3>API 호출 단계 (Resource Server)</h3>
+  <p>Bearer token 규격(RFC 6750)은 <code>WWW-Authenticate</code> header로 이유를 알려 줘요.</p>
+<pre><code>HTTP/1.1 401 Unauthorized
+WWW-Authenticate: Bearer error="invalid_token", error_description="The access token expired"
+
+HTTP/1.1 403 Forbidden
+WWW-Authenticate: Bearer error="insufficient_scope", scope="calendar.write"</code></pre>
+  <ul>
+    <li><code>401 invalid_token</code>: token이 없거나 만료·위조됨 → refresh하거나 다시 로그인</li>
+    <li><code>403 insufficient_scope</code>: token은 유효하지만 권한이 부족 → 필요한 scope로 추가 동의 받기</li>
+  </ul>
+</section>
+
+<!-- 08 -->
+<section id="tokens">
+  <div class="sec-num">08</div><h2>Token 자세히 보기</h2>
+  <h3>access token의 두 가지 형태</h3>
+  <h4>1. JWT(JSON Web Token)</h4>
+  <p><code>header.payload.signature</code> 세 부분을 점(<code>.</code>)으로 이은 문자열이에요. 각 부분은 base64url로 인코딩돼 있어요.</p>
+
+  <figure class="fig">
+    <div class="panel scroll">
+      <svg viewBox="0 0 720 266" role="img" aria-label="JWT의 header, payload, signature 구조">
+        <text class="tmi tc t-sky" x="100" y="22" style="font-size:12.5px">eyJraWQiOiJiNjM0…</text>
+        <text class="tmi tc" x="210" y="22" style="font-size:14px">.</text>
+        <text class="tmi tc t-clay" x="370" y="22" style="font-size:12.5px">eyJzdWIiOiJhbGljZSIsImF1ZCI6…</text>
+        <text class="tmi tc" x="530" y="22" style="font-size:14px">.</text>
+        <text class="tmi tc t-olive" x="630" y="22" style="font-size:12.5px">qcpuOCxxC0HFMCgP…</text>
+        <path class="a-sky" d="M10,32 V38 H190 V32 M100,38 V62"/>
+        <path class="a-clay" d="M230,32 V38 H510 V32 M370,38 V62"/>
+        <path class="a-olive" d="M550,32 V38 H710 V32 M630,38 V62"/>
+        <!-- header -->
+        <rect class="n-sky" x="0" y="64" width="200" height="200" rx="12"/>
+        <text class="t2 b" x="16" y="90">Header</text><text class="ts" x="16" y="108">어떤 키·알고리즘으로 서명?</text>
+        <text class="tmi" x="16" y="140">{</text>
+        <text class="tmi" x="16" y="158">  "alg": "RS256",</text>
+        <text class="tmi" x="16" y="176">  "kid": "b634…"</text>
+        <text class="tmi" x="16" y="194">}</text>
+        <text class="ts" x="16" y="226">kid로 JWKS에서</text><text class="ts" x="16" y="244">검증할 공개 키를 찾아요</text>
+        <!-- payload -->
+        <rect class="n-clay" x="220" y="64" width="300" height="200" rx="12"/>
+        <text class="t2 b" x="236" y="90">Payload</text><text class="ts" x="236" y="108">claim: 누가 · 누구에게 · 언제까지</text>
+        <text class="tmi" x="236" y="136">{</text>
+        <text class="tmi" x="236" y="154">  "iss": "http://localhost:9000",</text>
+        <text class="tmi" x="236" y="172">  "sub": "alice",</text>
+        <text class="tmi" x="236" y="190">  "aud": "demo-web",</text>
+        <text class="tmi" x="236" y="208">  "scope": ["calendar.read"],</text>
+        <text class="tmi" x="236" y="226">  "exp": 1796824167</text>
+        <text class="tmi" x="236" y="244">}</text>
+        <!-- signature -->
+        <rect class="n-olive" x="540" y="64" width="180" height="200" rx="12"/>
+        <text class="t2 b" x="556" y="90">Signature</text><text class="ts" x="556" y="108">위조 방지</text>
+        <text class="tmi" x="556" y="140">RS256(</text>
+        <text class="tmi" x="556" y="158">  header + "." +</text>
+        <text class="tmi" x="556" y="176">  payload,</text>
+        <text class="tmi" x="556" y="194">  private key )</text>
+        <text class="ts" x="556" y="226">public key(JWKS)로</text><text class="ts" x="556" y="244">누구나 검증 가능</text>
+      </svg>
+    </div>
+    <figcaption>실습 편의 Spring Authorization Server가 실제로 발급한 access token을 풀어 본 모습이에요. payload는 누구나 읽을 수 있고, 바꾸면 signature가 맞지 않아요.</figcaption>
+  </figure>
+
+  <ul>
+    <li>Authorization Server가 <strong>자기 private key로 서명</strong>해서 발급해요.</li>
+    <li>Resource Server는 공개된 public key 목록(JWKS(JSON Web Key Set))으로 서명을 검증해요. header의 <code>kid</code>로 어떤 키인지 찾아요.</li>
+    <li><strong>장점</strong>: 매번 Authorization Server에 묻지 않고 스스로 검증할 수 있어서 빨라요.</li>
+    <li><strong>단점</strong>: 만료 전에 강제로 무효화하기 어려워요. 그래서 수명을 짧게 둬요.</li>
+  </ul>
+  <div class="callout warn"><p>JWT payload는 <strong>암호화가 아니라 인코딩</strong>이에요. 누구나 열어 볼 수 있으니 민감한 정보를 넣으면 안 돼요.</p></div>
+
+  <h4>2. Opaque token</h4>
+  <ul>
+    <li>의미 없는 랜덤 문자열이에요. 예: <code>8xLOxBtZp8kQ2...</code></li>
+    <li>Resource Server가 introspection endpoint에 "이 token 유효해?"라고 물어봐요.</li>
+    <li><strong>장점</strong>: 즉시 무효화가 가능해요. <strong>단점</strong>: 요청마다 네트워크 호출이 생겨요(보통 캐시로 완화).</li>
+  </ul>
+
+  <figure class="fig">
+    <div class="panel scroll">
+      <svg viewBox="0 0 720 240" role="img" aria-label="JWT 로컬 검증과 introspection 비교">
+        <rect class="n" x="0" y="0" width="346" height="240" rx="14"/>
+        <text class="t" x="20" y="32">JWT: 직접 검증</text>
+        <rect class="n" x="16" y="56" width="76" height="40" rx="9"/><text class="t2 tc" x="54" y="81">Client</text>
+        <rect class="n-clay" x="134" y="56" width="88" height="40" rx="9"/><text class="t2 tc" x="178" y="81">API 서버</text>
+        <rect class="n-sky" x="262" y="56" width="70" height="40" rx="9"/><text class="t2 tc" x="297" y="81">인가 서버</text>
+        <line class="a-clay draw" pathLength="1" x1="92" y1="76" x2="130" y2="76" marker-end="url(#m-clay)"/>
+        <text class="tm tc" x="111" y="114">JWT</text>
+        <line class="a dash" x1="222" y1="76" x2="258" y2="76" marker-end="url(#m-ink)"/>
+        <text class="tm tc" x="240" y="114">jwks</text>
+        <text class="ts" x="20" y="146">① 캐시해 둔 공개 키로 서명 확인</text>
+        <text class="ts" x="20" y="166">② exp · iss · aud · scope 확인</text>
+        <text class="ts t-sky" x="20" y="204">✓ 빠르고, 인가 서버가 잠깐 죽어도 OK</text>
+        <text class="ts t-clay" x="20" y="224">✕ 폐기해도 exp까지는 통과해요</text>
+
+        <rect class="n" x="374" y="0" width="346" height="240" rx="14"/>
+        <text class="t" x="394" y="32">Opaque: 물어보기</text>
+        <rect class="n" x="390" y="56" width="76" height="40" rx="9"/><text class="t2 tc" x="428" y="81">Client</text>
+        <rect class="n-clay" x="508" y="56" width="88" height="40" rx="9"/><text class="t2 tc" x="552" y="81">API 서버</text>
+        <rect class="n-sky" x="636" y="56" width="70" height="40" rx="9"/><text class="t2 tc" x="671" y="81">인가 서버</text>
+        <line class="a-clay draw" pathLength="1" x1="466" y1="76" x2="504" y2="76" marker-end="url(#m-clay)"/>
+        <text class="tm tc" x="485" y="114">token</text>
+        <line class="a-clay draw" pathLength="1" x1="596" y1="70" x2="632" y2="70" marker-end="url(#m-clay)"/>
+        <line class="a draw" pathLength="1" x1="632" y1="84" x2="600" y2="84" marker-end="url(#m-ink)"/>
+        <text class="tm tc" x="614" y="114">매번</text>
+        <text class="ts" x="394" y="146">① POST /introspect 로 물어봄</text>
+        <text class="tm" x="394" y="166">② { "active": true, "scope": … }</text>
+        <text class="ts t-sky" x="394" y="204">✓ 폐기가 즉시 반영돼요</text>
+        <text class="ts t-clay" x="394" y="224">✕ 요청마다 왕복 (캐시로 완화)</text>
+      </svg>
+    </div>
+    <figcaption>둘 다 쓰는 곳도 많아요. JWT를 쓰되 수명을 짧게 두고, 중요한 API만 introspection을 한 번 더 하는 식이에요.</figcaption>
+  </figure>
+
+  <h3>Token 수명 한눈에 보기</h3>
+  <figure class="fig">
+    <div class="panel chart-panel">
+      <div class="chart">
+        <div class="legend"><span><i class="sw-bar"></i>흔히 쓰는 범위</span><span><i class="sw-dot"></i>실습 편 Spring 예제 값</span></div>
+        <svg viewBox="0 0 720 236" role="img" aria-label="token 종류별 흔한 수명 범위(로그 눈금)">
+          <g class="grid">
+            <line x1="257" y1="14" x2="257" y2="204"/><line x1="344" y1="14" x2="344" y2="204"/><line x1="411" y1="14" x2="411" y2="204"/>
+            <line x1="531" y1="14" x2="531" y2="204"/><line x1="604" y1="14" x2="604" y2="204"/><line x1="659" y1="14" x2="659" y2="204"/>
+          </g>
+          <g class="axis">
+            <text class="tc" x="257" y="226">1분</text><text class="tc" x="344" y="226">10분</text><text class="tc" x="411" y="226">1시간</text>
+            <text class="tc" x="531" y="226">1일</text><text class="tc" x="604" y="226">1주</text><text class="tc" x="659" y="226">30일</text>
+          </g>
+          <g class="row" tabindex="0" data-tip="&lt;b&gt;authorization code&lt;/b&gt;흔한 범위: 30초 ~ 10분 (표준 권고 최대 10분)&lt;br&gt;&lt;span class='muted'&gt;Spring 기본값: 5분 · 한 번 쓰면 끝&lt;/span&gt;">
+            <rect class="hit" x="0" y="18" width="720" height="44" rx="6"/>
+            <text class="row-label" x="6" y="38">authorization code</text><text class="row-sub" x="6" y="54">일회용 교환권</text>
+            <rect class="bar" x="231" y="35" width="113" height="10" rx="5"/>
+            <circle class="dot" cx="318" cy="40" r="5"/>
+          </g>
+          <g class="row" tabindex="0" data-tip="&lt;b&gt;access token&lt;/b&gt;흔한 범위: 5분 ~ 1시간&lt;br&gt;&lt;span class='muted'&gt;예제 demo-web: 10분 · Spring 기본값 5분&lt;/span&gt;">
+            <rect class="hit" x="0" y="66" width="720" height="44" rx="6"/>
+            <text class="row-label" x="6" y="86">access token</text><text class="row-sub" x="6" y="102">API 출입증</text>
+            <rect class="bar" x="318" y="83" width="93" height="10" rx="5"/>
+            <circle class="dot" cx="344" cy="88" r="5"/>
+          </g>
+          <g class="row" tabindex="0" data-tip="&lt;b&gt;ID token&lt;/b&gt;흔한 범위: 5분 ~ 1시간 · 로그인 순간을 증명하는 용도&lt;br&gt;&lt;span class='muted'&gt;Spring 기본값: 30분&lt;/span&gt;">
+            <rect class="hit" x="0" y="114" width="720" height="44" rx="6"/>
+            <text class="row-label" x="6" y="134">ID token</text><text class="row-sub" x="6" y="150">로그인 확인 (OIDC)</text>
+            <rect class="bar" x="318" y="131" width="93" height="10" rx="5"/>
+            <circle class="dot" cx="385" cy="136" r="5"/>
+          </g>
+          <g class="row" tabindex="0" data-tip="&lt;b&gt;refresh token&lt;/b&gt;흔한 범위: 1일 ~ 90일 (rotation과 함께)&lt;br&gt;&lt;span class='muted'&gt;예제 demo-web: 7일 · Spring 기본값은 60분&lt;/span&gt;">
+            <rect class="hit" x="0" y="162" width="720" height="44" rx="6"/>
+            <text class="row-label" x="6" y="182">refresh token</text><text class="row-sub" x="6" y="198">갱신용</text>
+            <rect class="bar" x="531" y="179" width="169" height="10" rx="5"/>
+            <circle class="dot" cx="604" cy="184" r="5"/>
+          </g>
+        </svg>
+        <div class="tooltip" role="status"></div>
+      </div>
+    </div>
+    <figcaption>가로축은 로그 눈금이에요. 막대에 마우스를 올리면 자세한 값이 보여요. 오래 사는 token일수록 지켜야 할 장치(rotation, 폐기, 안전한 저장)가 많아져요.</figcaption>
+  </figure>
+
+  <h3>Resource Server가 꼭 확인해야 할 것</h3>
+  <ol>
+    <li><strong>서명</strong>이 유효한가 (JWT라면). <code>alg</code>는 허용 목록과 비교하고, <code>none</code>은 거부해요.</li>
+    <li><strong>만료(<code>exp</code>)</strong>되지 않았는가. 서버 시계 차이는 수십 초 정도만 봐줘요.</li>
+    <li><strong>발급자(<code>iss</code>)</strong>가 신뢰하는 Authorization Server인가</li>
+    <li><strong>대상(<code>aud</code>)</strong>이 나(이 API)인가 ← 자주 빠뜨리는데 중요해요</li>
+    <li><strong>scope</strong>가 이 API에 필요한 권한을 포함하는가</li>
+  </ol>
+  <div class="callout"><span class="title">access token JWT의 표준 모양 (RFC 9068)</span>
+    <p>access token을 JWT로 만들 때의 표준 프로필이 따로 있어요. header의 <code>typ</code>을 <code>at+jwt</code>로 둬서 ID token과 헷갈리지 않게 하고, <code>iss</code>, <code>exp</code>, <code>aud</code>, <code>sub</code>, <code>client_id</code>, <code>iat</code>, <code>jti</code>를 넣도록 정해요. 모든 서버가 따르진 않으니 Resource Server는 자기가 받는 형태를 확인해야 해요.</p></div>
+
+  <h3>서명 키 교체(key rotation)</h3>
+  <p>서명 키는 주기적으로 바꿔요. 이때 끊김 없이 바꾸는 순서가 있어요.</p>
+  <ol>
+    <li>새 키를 JWKS에 <strong>먼저 공개</strong>해요. (아직 서명에는 안 씀)</li>
+    <li>Resource Server들이 캐시를 갱신할 시간을 기다려요.</li>
+    <li>새 키로 서명을 시작해요. header의 <code>kid</code>가 새 키를 가리켜요.</li>
+    <li>예전 키로 서명한 token이 모두 만료되면 JWKS에서 예전 키를 빼요.</li>
+  </ol>
+  <p>그래서 Resource Server는 <strong>모르는 <code>kid</code>가 오면 JWKS를 다시 받아 보는</strong> 식으로 구현해요.</p>
+
+  <h3>Bearer token의 의미</h3>
+  <p>"Bearer"는 <strong>"소지자"</strong>라는 뜻이에요. token을 가진 사람이면 누구든 쓸 수 있다는 의미예요. 현금과 비슷해요.</p>
+  <ul>
+    <li>반드시 HTTPS로만 보내요.</li>
+    <li>URL query string에 넣지 않아요(로그에 남아요).</li>
+    <li>수명을 짧게 둬요. 훔쳐 가도 못 쓰게 하려면 DPoP 같은 <a href="#security">sender-constrained token</a>을 써요.</li>
+  </ul>
+</section>
+
+<!-- 09 -->
+<section id="refresh">
+  <div class="sec-num">09</div><h2>Refresh token</h2>
+  <p>access token이 만료될 때마다 사용자를 다시 로그인시키면 불편하니까 refresh token으로 새로 받아요.</p>
 <pre><code>POST /token
 <span class="k">grant_type</span>=refresh_token
 &amp;<span class="k">refresh_token</span>=1//0gLk8xBtZp8...
 &amp;<span class="k">client_id</span>=claude-app</code></pre>
-      <h3>refresh token rotation</h3>
-      <ul>
-        <li>refresh할 때마다 <strong>refresh token도 새것으로 바꿔 주는</strong> 방식이에요.</li>
-        <li>이미 쓴 예전 refresh token이 다시 들어오면 "누가 훔쳐서 쓰고 있다"고 판단하고 <strong>그 계열의 token을 전부 폐기</strong>해요.</li>
-        <li>public client(SPA, 모바일)에서는 사실상 필수예요.</li>
-      </ul>
-      <h3>연결 해제</h3>
-      <p>사용자가 연결을 해제하거나 관리자가 권한을 회수하면 refresh token이 무효화돼요. 그러면 지금 가진 access token이 만료되는 순간 접근이 완전히 끊겨요.</p>
-    </section>
+  <p>refresh할 때 <code>scope</code>를 줄여서 요청할 수는 있지만, 처음 동의받은 범위보다 넓힐 수는 없어요.</p>
 
-    <!-- 9 -->
-    <section id="grants">
-      <div class="sec-num">09</div><h2>다른 grant type</h2>
-      <h3>Client Credentials — 사용자 없이 서버끼리</h3>
+  <h3>refresh token rotation</h3>
+  <ul>
+    <li>refresh할 때마다 <strong>refresh token도 새것으로 바꿔 주는</strong> 방식이에요.</li>
+    <li>이미 쓴 예전 refresh token이 다시 들어오면 "누가 훔쳐서 쓰고 있다"고 판단하고 <strong>그 계열의 token을 전부 폐기</strong>해요.</li>
+    <li>public client(SPA, 모바일)에서는 사실상 필수예요.</li>
+  </ul>
+  <figure class="fig">
+    <div class="panel scroll">
+      <svg viewBox="0 0 720 214" role="img" aria-label="refresh token rotation과 재사용 감지">
+        <text class="ts b" x="20" y="24">정상 Client</text>
+        <rect class="n-sky" x="20" y="40" width="96" height="34" rx="17"/><text class="tmi tc" x="68" y="62">RT1</text>
+        <line class="a-sky draw" pathLength="1" x1="116" y1="57" x2="226" y2="57" marker-end="url(#m-sky)"/>
+        <text class="tm tc" x="171" y="49">refresh</text><text class="ts tc" x="171" y="76">AT2 + RT2</text>
+        <rect class="n-sky" x="230" y="40" width="96" height="34" rx="17"/><text class="tmi tc" x="278" y="62">RT2</text>
+        <line class="a-sky draw" pathLength="1" x1="326" y1="57" x2="436" y2="57" marker-end="url(#m-sky)"/>
+        <text class="tm tc" x="381" y="49">refresh</text><text class="ts tc" x="381" y="76">AT3 + RT3</text>
+        <rect class="n-sky" x="440" y="40" width="96" height="34" rx="17"/><text class="tmi tc" x="488" y="62">RT3</text>
+        <line class="a-clay dash" x1="536" y1="57" x2="616" y2="57" marker-end="url(#m-clay)"/>
+        <text class="tm tc" x="576" y="49">refresh</text>
+        <rect class="n-clay" x="620" y="40" width="100" height="34" rx="17"/><text class="tmi tc t-clay" x="670" y="62" style="font-size:11px">invalid_grant</text>
+        <text class="ts tc" x="68" y="96">사용 후 폐기</text><text class="ts tc" x="278" y="96">사용 후 폐기</text>
+        <text class="ts tc" x="670" y="96">다시 로그인</text>
+
+        <text class="ts b t-clay" x="20" y="140">공격자</text>
+        <rect class="n-clay" x="20" y="156" width="150" height="40" rx="20"/><text class="ts tc" x="95" y="181">훔친 RT1 제출</text>
+        <line class="a-clay draw" pathLength="1" x1="170" y1="176" x2="286" y2="176" marker-end="url(#m-clay)"/>
+        <rect class="n" x="290" y="152" width="170" height="48" rx="10"/>
+        <text class="t2 tc b" x="375" y="172">재사용 감지!</text><text class="ts tc" x="375" y="190">RT1은 이미 쓴 token</text>
+        <path class="a-clay draw" pathLength="1" d="M460,176 H488 V80" marker-end="url(#m-clay)"/>
+        <text class="ts t-clay" x="500" y="132">계열 전체 폐기</text>
+        <line class="strike draw" pathLength="1" x1="452" y1="47" x2="524" y2="67"/>
+      </svg>
+    </div>
+    <figcaption>공격자가 이미 쓴 RT1을 내밀면, Authorization Server는 같은 계열(RT1→RT2→RT3)을 모두 폐기해요. 정상 Client도 다시 로그인해야 하지만, 훔친 token은 더 이상 쓸 수 없어요.</figcaption>
+  </figure>
+  <div class="callout"><span class="title">서버마다 다른 부분</span>
+    <p>rotation과 "재사용 시 계열 전체 폐기"는 별개 기능이에요. 예를 들어 Spring Authorization Server는 rotation을 켜면 예전 refresh token을 거절하지만, 그것만으로 새 token까지 폐기하지는 않아요(<a href="spring.html#run">실습 편에서 직접 확인</a>). 쓰는 서버의 동작을 꼭 확인하세요.</p></div>
+
+  <h3>연결 해제</h3>
+  <p>사용자가 연결을 해제하거나 관리자가 권한을 회수하면 refresh token이 무효화돼요(<code>/revoke</code>). 그러면 지금 가진 access token이 만료되는 순간 접근이 완전히 끊겨요. JWT access token은 만료 전까지 Resource Server가 로컬 검증으로 통과시킬 수 있다는 점을 기억하세요.</p>
+</section>
+
+<!-- 10 -->
+<section id="grants">
+  <div class="sec-num">10</div><h2>다른 grant type</h2>
+  <h3>Client Credentials — 사용자 없이 서버끼리</h3>
 <pre><code>POST /token
+Authorization: Basic YmF0Y2gtc2VydmVyOmJhdGNoLXNlY3JldA==
+
 <span class="k">grant_type</span>=client_credentials
-&amp;<span class="k">client_id</span>=batch-server
-&amp;<span class="k">client_secret</span>=...
-&amp;<span class="k">scope</span>=reports:read</code></pre>
-      <p>사용자 로그인 단계 없이 <strong>앱 자신의 권한</strong>으로 token을 받아요. 예: 배치 서버가 내부 API를 호출할 때, 마이크로서비스 간 통신.</p>
+&amp;<span class="k">scope</span>=reports.read</code></pre>
+  <figure class="fig">
+    <div class="panel scroll">
+      <svg viewBox="0 0 720 140" role="img" aria-label="client credentials 흐름">
+        <rect class="n-sky" x="20" y="44" width="180" height="56" rx="12"/><text class="t2 tc b" x="110" y="68">인가 서버</text><text class="tm tc" x="110" y="87">POST /token</text>
+        <rect class="n" x="270" y="44" width="180" height="56" rx="12"/><text class="t2 tc b" x="360" y="68">배치 서버</text><text class="tm tc" x="360" y="87">client_id + secret</text>
+        <rect class="n-clay" x="520" y="44" width="180" height="56" rx="12"/><text class="t2 tc b" x="610" y="68">Reports API</text><text class="ts tc" x="610" y="87">reports.read 확인</text>
+        <line class="a-clay draw" pathLength="1" x1="270" y1="58" x2="204" y2="58" marker-end="url(#m-clay)"/>
+        <text class="ts tc" x="236" y="34">① 앱 인증</text>
+        <line class="a-clay draw" pathLength="1" x1="200" y1="88" x2="266" y2="88" marker-end="url(#m-clay)"/>
+        <text class="ts tc" x="234" y="124">② token</text>
+        <line class="a-clay draw" pathLength="1" x1="450" y1="72" x2="516" y2="72" marker-end="url(#m-clay)"/>
+        <text class="ts tc" x="483" y="34">③ Bearer</text>
+      </svg>
+    </div>
+    <figcaption>로그인·동의 화면이 없어요. 그래서 token의 <code>sub</code>는 사용자가 아니라 Client 자신(예: <code>batch-server</code>)이고, refresh token도 주지 않아요.</figcaption>
+  </figure>
+  <p>사용자 로그인 단계 없이 <strong>앱 자신의 권한</strong>으로 token을 받아요. 예: 배치 서버가 내부 API를 호출할 때, 마이크로서비스 간 통신. 만료되면 refresh 대신 같은 요청을 다시 보내면 돼요.</p>
 
-      <h3>Device Code — 키보드가 불편한 기기</h3>
-      <p>TV, CLI 도구 등에서 써요. 기기 화면에 "다른 기기에서 <code>example.com/device</code>에 접속해 코드 <code>WDJB-MJHT</code>를 입력하세요"가 나오고, 사용자가 휴대폰으로 로그인하는 동안 기기는 token endpoint를 주기적으로 확인(polling)하다가 token을 받아요. GitHub CLI의 <code>gh auth login</code>이 이 방식이에요.</p>
+  <h3>Device Code — 키보드가 불편한 기기</h3>
+  <p>TV, CLI 도구 등에서 써요. 기기 화면에 "다른 기기에서 <code>example.com/device</code>에 접속해 코드 <code>WDJB-MJHT</code>를 입력하세요"가 나오고, 사용자가 휴대폰으로 로그인하는 동안 기기는 token endpoint를 주기적으로 확인(polling)하다가 token을 받아요. GitHub CLI의 <code>gh auth login</code>이 이 방식이에요.</p>
+  <figure class="fig">
+    <div class="panel scroll">
+      <svg viewBox="0 0 720 420" role="img" aria-label="device code sequence diagram">
+        <rect class="n" x="40" y="10" width="160" height="40" rx="10"/><text class="t tc" x="120" y="35">기기 (TV · CLI)</text>
+        <rect class="n" x="280" y="10" width="160" height="40" rx="10"/><text class="t tc" x="360" y="35">사용자 휴대폰</text>
+        <rect class="n-sky" x="520" y="10" width="180" height="40" rx="10"/><text class="t tc" x="610" y="35">Authorization Server</text>
+        <line class="ln" x1="120" y1="50" x2="120" y2="410"/><line class="ln" x1="360" y1="50" x2="360" y2="410"/><line class="ln" x1="610" y1="50" x2="610" y2="410"/>
+        <line class="a-clay draw" pathLength="1" x1="120" y1="86" x2="606" y2="86" marker-end="url(#m-clay)"/>
+        <text class="tm tc" x="363" y="78">① POST /device_authorization</text>
+        <line class="a-clay draw" pathLength="1" x1="610" y1="126" x2="124" y2="126" marker-end="url(#m-clay)"/>
+        <text class="ts tc" x="365" y="118">② device_code · user_code · verification_uri</text>
+        <rect class="n-ink" x="132" y="146" width="176" height="48" rx="8"/>
+        <text class="tws tc" x="220" y="165">③ example.com/device</text>
+        <text class="tw tc" x="220" y="185" style="font-family:var(--mono);font-size:13px">WDJB-MJHT</text>
+        <line class="a-clay dash" x1="120" y1="226" x2="606" y2="226" marker-end="url(#m-clay)"/>
+        <text class="ts tc" x="363" y="218">④ POST /token 반복 (polling)</text>
+        <line class="a dash" x1="610" y1="250" x2="124" y2="250" marker-end="url(#m-ink)"/>
+        <text class="tm tc" x="363" y="268">authorization_pending</text>
+        <line class="a-sky draw" pathLength="1" x1="360" y1="306" x2="606" y2="306" marker-end="url(#m-sky)"/>
+        <text class="ts tc" x="483" y="298">⑤ 접속 · 로그인 · 코드 입력 · 동의</text>
+        <line class="a-clay draw" pathLength="1" x1="120" y1="352" x2="606" y2="352" marker-end="url(#m-clay)"/>
+        <text class="ts tc" x="363" y="344">⑥ POST /token</text>
+        <line class="a-clay draw" pathLength="1" x1="610" y1="392" x2="124" y2="392" marker-end="url(#m-clay)"/>
+        <text class="ts tc b" x="365" y="384">⑦ access token</text>
+      </svg>
+    </div>
+    <figcaption>기기는 사용자를 기다리는 동안 <code>authorization_pending</code>을 받으며 polling해요. 너무 자주 물으면 <code>slow_down</code>을 받고, 사용자가 거절하면 <code>access_denied</code>, 시간이 지나면 <code>expired_token</code>을 받아요.</figcaption>
+  </figure>
 
-      <h3>전체 비교</h3>
-      <table>
-        <thead><tr><th>grant type</th><th>언제 쓰나</th><th>상태</th></tr></thead>
-        <tbody>
-          <tr><td>Authorization Code + PKCE</td><td>사용자가 로그인하는 모든 경우</td><td><span class="tag ok">표준</span></td></tr>
-          <tr><td>Client Credentials</td><td>사용자 없이 서버끼리</td><td><span class="tag ok">표준</span></td></tr>
-          <tr><td>Refresh Token</td><td>token 갱신</td><td><span class="tag ok">표준</span></td></tr>
-          <tr><td>Device Code</td><td>TV, CLI 등 입력이 불편한 기기</td><td><span class="tag ok">표준</span></td></tr>
-          <tr><td>Implicit</td><td>예전 SPA용. code 없이 URL로 바로 token을 받아 유출 위험이 컸어요</td><td><span class="tag bad">폐기</span></td></tr>
-          <tr><td>Resource Owner Password</td><td>Client가 사용자 아이디·비밀번호를 직접 받음. OAuth의 취지에 어긋나요</td><td><span class="tag bad">폐기</span></td></tr>
-        </tbody>
-      </table>
-      <div class="callout"><span class="title">OAuth 2.1</span>
-        <p>지금까지 나온 보안 권고를 모은 최신 정리판이에요. Implicit과 Password를 빼고, Authorization Code에 PKCE를 필수로 했고, redirect URI는 정확히 일치해야 한다고 정했어요. MCP의 인증 spec도 OAuth 2.1을 기반으로 해요.</p></div>
-    </section>
+  <h3>전체 비교</h3>
+  <div class="table"><table>
+    <thead><tr><th>grant type</th><th>언제 쓰나</th><th>상태</th></tr></thead>
+    <tbody>
+      <tr><td>Authorization Code + PKCE</td><td>사용자가 로그인하는 모든 경우</td><td><span class="tag ok">표준</span></td></tr>
+      <tr><td>Client Credentials</td><td>사용자 없이 서버끼리</td><td><span class="tag ok">표준</span></td></tr>
+      <tr><td>Refresh Token</td><td>token 갱신</td><td><span class="tag ok">표준</span></td></tr>
+      <tr><td>Device Code</td><td>TV, CLI 등 입력이 불편한 기기</td><td><span class="tag ok">표준</span></td></tr>
+      <tr><td>Token Exchange</td><td>받은 token을 다른 API용 token으로 바꿀 때 (<a href="#advanced">18장</a>)</td><td><span class="tag info">확장</span></td></tr>
+      <tr><td>Implicit</td><td>예전 SPA용. code 없이 URL로 바로 token을 받아 유출 위험이 컸어요</td><td><span class="tag bad">폐기</span></td></tr>
+      <tr><td>Resource Owner Password</td><td>Client가 사용자 아이디·비밀번호를 직접 받음. OAuth의 취지에 어긋나요</td><td><span class="tag bad">폐기</span></td></tr>
+    </tbody>
+  </table></div>
 
-    <!-- 10 -->
-    <section id="scope">
-      <div class="sec-num">10</div><h2>Scope 설계</h2>
-      <ul>
-        <li><strong>잘게 나누기</strong>: <code>admin</code> 하나보다 <code>orders:read</code>, <code>orders:write</code>처럼 리소스와 동작 단위로 나눠요.</li>
-        <li><strong>최소 권한</strong>: 지금 필요한 것만 요청하고, 쓰기가 필요해지는 시점에 추가 동의를 받아요(incremental authorization).</li>
-        <li><strong>scope ≠ 사용자 권한</strong>: scope는 "앱에게 허락된 범위"예요. 실제 권한은 <strong>scope와 사용자 권한의 교집합</strong>이에요.</li>
-      </ul>
-      <p>사용자는 동의 화면에서 일부 scope만 허용할 수도 있어요. 그래서 Client는 token 응답의 <code>scope</code>를 보고 실제로 받은 권한을 확인해야 해요.</p>
-    </section>
+  <h3>무엇을 써야 할까</h3>
+  <figure class="fig">
+    <div class="panel scroll">
+      <svg viewBox="0 0 720 284" role="img" aria-label="grant type 선택 흐름도">
+        <rect class="n-ghost" x="0" y="14" width="190" height="62" rx="12"/><text class="t2 tc b t-clay" x="95" y="40" style="text-decoration:line-through">Implicit · Password</text><text class="ts tc" x="95" y="60">새로 만들 때는 쓰지 않아요</text>
+        <rect class="n" x="230" y="20" width="260" height="50" rx="12"/><text class="t2 tc b" x="360" y="50">사용자가 직접 관여하나요?</text>
+        <line class="a draw" pathLength="1" x1="490" y1="45" x2="536" y2="45" marker-end="url(#m-ink)"/>
+        <text class="ts tc" x="513" y="36">아니요</text>
+        <rect class="n-clay" x="540" y="18" width="180" height="54" rx="12"/><text class="t2 tc b" x="630" y="41">Client Credentials</text><text class="ts tc" x="630" y="59">서버끼리, 앱 자신의 권한</text>
+        <line class="a draw" pathLength="1" x1="360" y1="70" x2="360" y2="110" marker-end="url(#m-ink)"/>
+        <text class="ts" x="370" y="95">예</text>
+        <rect class="n" x="230" y="114" width="260" height="50" rx="12"/><text class="t2 tc b" x="360" y="144">브라우저를 띄우고 입력할 수 있나요?</text>
+        <line class="a draw" pathLength="1" x1="490" y1="139" x2="536" y2="139" marker-end="url(#m-ink)"/>
+        <text class="ts tc" x="513" y="130">아니요</text>
+        <rect class="n-clay" x="540" y="112" width="180" height="54" rx="12"/><text class="t2 tc b" x="630" y="135">Device Code</text><text class="ts tc" x="630" y="153">TV · CLI · IoT</text>
+        <line class="a draw" pathLength="1" x1="360" y1="164" x2="360" y2="204" marker-end="url(#m-ink)"/>
+        <text class="ts" x="370" y="189">예</text>
+        <rect class="n-ink" x="230" y="208" width="260" height="62" rx="12"/><text class="tw tc" x="360" y="234">Authorization Code + PKCE</text><text class="tws tc" x="360" y="254">웹 · SPA · 모바일 · 데스크톱 · MCP</text>
+        <rect class="n-sky" x="0" y="208" width="190" height="62" rx="12"/><text class="t2 tc b" x="95" y="234">+ Refresh Token</text><text class="ts tc" x="95" y="254">만료되면 재로그인 없이 갱신</text>
+        <line class="a dash" x1="230" y1="239" x2="194" y2="239" marker-end="url(#m-ink)"/>
+      </svg>
+    </div>
+    <figcaption>질문 두 개면 거의 모든 경우가 정해져요. 비밀을 숨길 수 있는 서버 앱이라면 Authorization Code + PKCE에 client 인증까지 함께 써요.</figcaption>
+  </figure>
 
-    <!-- 11 -->
-    <section id="oidc">
-      <div class="sec-num">11</div><h2>OIDC (OpenID Connect) — 로그인용 확장</h2>
-      <p>access token은 원래 <strong>Resource Server가 읽으라고 만든 것</strong>이라서, "지금 사용자가 누구인지"를 Client에게 보장하는 용도가 아니에요. "Google로 로그인" 같은 <strong>로그인 기능</strong>에는 OIDC를 써요.</p>
-      <ul>
-        <li>scope에 <code>openid</code>를 넣어요. 예: <code>scope=openid profile email</code></li>
-        <li>token 응답에 <strong>ID token</strong>이 추가로 와요.</li>
-        <li>ID token은 <strong>Client가 읽으라고 만든 JWT</strong>예요. 사용자가 누구인지(<code>sub</code>, <code>email</code>), 언제 로그인했는지, 이 token이 어느 Client용인지(<code>aud</code> = client_id)가 들어 있어요.</li>
-      </ul>
-      <table>
-        <thead><tr><th></th><th>access token</th><th>ID token</th></tr></thead>
-        <tbody>
-          <tr><td><strong>누가 읽나</strong></td><td>Resource Server (API)</td><td>Client (앱)</td></tr>
-          <tr><td><strong>용도</strong></td><td>API 호출 권한</td><td>로그인한 사용자 확인</td></tr>
-          <tr><td><strong>형식</strong></td><td>JWT 또는 opaque</td><td>항상 JWT</td></tr>
-          <tr><td><strong>API 호출에 쓰나</strong></td><td>써요</td><td><strong>쓰면 안 돼요</strong></td></tr>
-        </tbody>
-      </table>
-    </section>
+  <div class="callout"><span class="title">OAuth 2.1</span>
+    <p>지금까지 나온 보안 권고를 모은 최신 정리판이에요(IETF draft). Implicit과 Password를 빼고, Authorization Code에 PKCE를 필수로 했고, redirect URI는 정확히 일치해야 한다고 정했어요. MCP의 인증 spec도 OAuth 2.1을 기반으로 해요.</p></div>
+</section>
 
-    <!-- 12 -->
-    <section id="endpoints">
-      <div class="sec-num">12</div><h2>Endpoint와 Discovery</h2>
-      <table>
-        <thead><tr><th>endpoint</th><th>역할</th></tr></thead>
-        <tbody>
-          <tr><td><code>/authorize</code></td><td>브라우저로 접속하는 로그인·동의 화면</td></tr>
-          <tr><td><code>/token</code></td><td>code → token 교환, refresh</td></tr>
-          <tr><td><code>/revoke</code></td><td>token 폐기</td></tr>
-          <tr><td><code>/introspect</code></td><td>opaque token 유효성 조회</td></tr>
-          <tr><td><code>/jwks</code></td><td>token 서명 검증용 public key 목록</td></tr>
-          <tr><td><code>/userinfo</code></td><td>(OIDC) 사용자 정보 조회</td></tr>
-        </tbody>
-      </table>
-      <p>이 주소들을 Client에 하드코딩하지 않도록 <strong>discovery 문서</strong>를 제공해요.</p>
-<pre><code>GET https://auth.example.com/.well-known/openid-configuration
-GET https://auth.example.com/.well-known/oauth-authorization-server</code></pre>
-      <p>JSON 응답에 endpoint 주소, 지원하는 scope, grant type, 서명 알고리즘 등이 들어 있어서 Client가 알아서 설정할 수 있어요.</p>
-    </section>
+<!-- 11 -->
+<section id="scope">
+  <div class="sec-num">11</div><h2>Scope 설계</h2>
+  <ul>
+    <li><strong>잘게 나누기</strong>: <code>admin</code> 하나보다 <code>orders:read</code>, <code>orders:write</code>처럼 리소스와 동작 단위로 나눠요.</li>
+    <li><strong>최소 권한</strong>: 지금 필요한 것만 요청하고, 쓰기가 필요해지는 시점에 추가 동의를 받아요(incremental authorization).</li>
+    <li><strong>scope ≠ 사용자 권한</strong>: scope는 "앱에게 허락된 범위"예요. 실제 권한은 <strong>scope와 사용자 권한의 교집합</strong>이에요.</li>
+  </ul>
+  <figure class="fig">
+    <div class="panel">
+      <svg viewBox="0 0 720 236" role="img" aria-label="scope와 사용자 권한의 교집합">
+        <circle cx="290" cy="105" r="100" style="fill:var(--blue-100);stroke:var(--blue-200)"/>
+        <circle cx="430" cy="105" r="100" style="fill:var(--red-100);stroke:var(--red-200);fill-opacity:.8"/>
+        <path d="M360,33.6 A100,100 0 0 1 360,176.4 A100,100 0 0 1 360,33.6 Z" style="fill:var(--surface);stroke:var(--text);stroke-width:1.2"/>
+        <text class="t2 b tc" x="245" y="96">scope</text><text class="ts tc" x="245" y="114">앱에게 허락한 것</text>
+        <text class="tm tc" x="245" y="136">orders:read</text><text class="tm tc" x="245" y="152">orders:write</text>
+        <text class="t2 b tc" x="475" y="96">사용자 권한</text><text class="ts tc" x="475" y="114">사람이 원래 할 수 있는 것</text>
+        <text class="tm tc" x="475" y="136">orders:read</text><text class="tm tc" x="475" y="152">admin</text>
+        <text class="t2 b tc" x="360" y="100">실제로</text><text class="t2 b tc" x="360" y="118">가능</text>
+        <text class="tm tc" x="360" y="140" style="font-size:10.5px">orders:</text><text class="tm tc" x="360" y="154" style="font-size:10.5px">read</text>
+        <text class="ts tc" x="360" y="228">관리자가 쓰는 앱이라도 scope에 없는 일은 못 하고, scope에 있어도 사용자가 못 하는 일은 못 해요</text>
+      </svg>
+    </div>
+    <figcaption>권한 판단은 Resource Server가 두 가지를 모두 보고 해요: token의 scope, 그리고 <code>sub</code>로 찾은 사용자의 권한(또는 token에 담긴 roles claim).</figcaption>
+  </figure>
+  <div class="table"><table>
+    <thead><tr><th></th><th>무엇을 표현하나</th><th>예</th></tr></thead>
+    <tbody>
+      <tr><td><strong>scope</strong></td><td>사용자가 앱에게 위임한 범위</td><td><code>calendar.read</code></td></tr>
+      <tr><td><strong>role / group</strong></td><td>사람(조직 안에서)의 권한</td><td><code>ADMIN</code>, <code>finance-team</code></td></tr>
+      <tr><td><strong>claim</strong></td><td>token에 담긴 사실 정보</td><td><code>sub</code>, <code>email</code>, <code>roles</code></td></tr>
+    </tbody>
+  </table></div>
+  <p>사용자는 동의 화면에서 일부 scope만 허용할 수도 있어요. 그래서 Client는 token 응답의 <code>scope</code>를 보고 실제로 받은 권한을 확인해야 해요. Authorization Server는 동의 내용을 기억해 두고 다음에는 동의 화면을 생략하는데, 다시 묻고 싶으면 <code>prompt=consent</code>를 붙여요.</p>
+</section>
 
-    <!-- 13 -->
-    <section id="storage">
-      <div class="sec-num">13</div><h2>브라우저 앱에서 token 저장하기</h2>
-      <table>
-        <thead><tr><th>저장 위치</th><th>장점</th><th>위험</th></tr></thead>
-        <tbody>
-          <tr><td><code>localStorage</code></td><td>간단하고 새로고침해도 유지</td><td><strong>XSS(Cross-Site Scripting)</strong>에 취약. 악성 스크립트가 읽어 가면 끝이에요</td></tr>
-          <tr><td>메모리 (JS 변수)</td><td>XSS로 읽기 어려움</td><td>새로고침하면 사라져요</td></tr>
-          <tr><td><code>HttpOnly</code> cookie</td><td>JS로 읽을 수 없어서 XSS에 강함</td><td>CSRF 대비 필요 (<code>SameSite</code>, CSRF token)</td></tr>
-        </tbody>
-      </table>
-      <h3>권장: BFF(Backend For Frontend) 패턴</h3>
-<pre><code>[React SPA] ──HttpOnly session cookie──▶ [BFF 서버] ──Bearer access token──▶ [API]
-                                          (OAuth 진행, token 보관)</code></pre>
-      <ul>
-        <li>OAuth 흐름은 BFF 서버가 confidential client로 진행해요.</li>
-        <li>token은 BFF 서버에만 있고, 브라우저에는 <code>HttpOnly</code> + <code>Secure</code> + <code>SameSite</code> session cookie만 줘요.</li>
-        <li>브라우저 JS는 token을 아예 볼 수 없어서, XSS가 생겨도 token이 털리지 않아요.</li>
-      </ul>
-    </section>
+<!-- 12 -->
+<section id="oidc">
+  <div class="sec-num">12</div><h2>OIDC (OpenID Connect) — 로그인용 확장</h2>
+  <p>access token은 원래 <strong>Resource Server가 읽으라고 만든 것</strong>이라서, "지금 사용자가 누구인지"를 Client에게 보장하는 용도가 아니에요. "Google로 로그인" 같은 <strong>로그인 기능</strong>에는 OIDC를 써요.</p>
+  <ul>
+    <li>scope에 <code>openid</code>를 넣어요. 예: <code>scope=openid profile email</code></li>
+    <li>token 응답에 <strong>ID token</strong>이 추가로 와요.</li>
+    <li>ID token은 <strong>Client가 읽으라고 만든 JWT</strong>예요. 사용자가 누구인지(<code>sub</code>, <code>email</code>), 언제 로그인했는지, 이 token이 어느 Client용인지(<code>aud</code> = client_id)가 들어 있어요.</li>
+  </ul>
+  <figure class="fig">
+    <div class="panel scroll">
+      <svg viewBox="0 0 720 180" role="img" aria-label="token 응답 하나에 담긴 두 token과 각각의 수신자">
+        <rect class="n-sky" x="0" y="60" width="150" height="60" rx="12"/><text class="t2 tc b" x="75" y="86">인가 서버</text><text class="tm tc" x="75" y="104">POST /token</text>
+        <line class="a draw" pathLength="1" x1="150" y1="90" x2="206" y2="90" marker-end="url(#m-ink)"/>
+        <rect class="n" x="210" y="24" width="220" height="132" rx="12"/>
+        <text class="ts" x="226" y="48">token 응답</text>
+        <rect class="n-clay" x="226" y="60" width="188" height="34" rx="8"/><text class="tmi" x="240" y="82">access_token</text>
+        <rect class="n-olive" x="226" y="104" width="188" height="34" rx="8"/><text class="tmi" x="240" y="126">id_token</text>
+        <path class="a-clay draw" pathLength="1" d="M414,77 H470 V48 H536" marker-end="url(#m-clay)"/>
+        <path class="a-olive draw" pathLength="1" d="M414,121 H470 V132 H536" marker-end="url(#m-olive)"/>
+        <rect class="n" x="540" y="20" width="180" height="56" rx="12"/><text class="t2 tc b" x="630" y="44">Resource Server</text><text class="ts tc" x="630" y="62">API 호출 권한 확인</text>
+        <rect class="n" x="540" y="104" width="180" height="56" rx="12"/><text class="t2 tc b" x="630" y="128">Client (앱)</text><text class="ts tc" x="630" y="146">누가 로그인했나 확인</text>
+      </svg>
+    </div>
+    <figcaption>응답은 하나지만 token은 두 개, 읽는 쪽이 달라요. ID token을 API에 보내거나, access token으로 로그인 판단을 하면 안 돼요.</figcaption>
+  </figure>
+  <div class="table"><table>
+    <thead><tr><th></th><th>access token</th><th>ID token</th></tr></thead>
+    <tbody>
+      <tr><td><strong>누가 읽나</strong></td><td>Resource Server (API)</td><td>Client (앱)</td></tr>
+      <tr><td><strong>용도</strong></td><td>API 호출 권한</td><td>로그인한 사용자 확인</td></tr>
+      <tr><td><strong>형식</strong></td><td>JWT 또는 opaque</td><td>항상 JWT</td></tr>
+      <tr><td><strong>API 호출에 쓰나</strong></td><td>써요</td><td><strong>쓰면 안 돼요</strong></td></tr>
+    </tbody>
+  </table></div>
 
-    <!-- 14 -->
-    <section id="logout">
-      <div class="sec-num">14</div><h2>로그아웃</h2>
-      <p>"로그아웃"은 여러 층을 함께 끊어야 해요.</p>
-      <ol>
-        <li><strong>Client 세션 삭제</strong>: cookie, 메모리의 token</li>
-        <li><strong>refresh token 폐기</strong>: <code>/revoke</code> 호출. 안 하면 계속 새 token을 받을 수 있어요.</li>
-        <li><strong>이미 발급된 access token</strong>: JWT라면 만료될 때까지 유효해요. 수명을 짧게(5~15분) 두는 이유예요.</li>
-        <li><strong>Authorization Server 로그인 세션</strong>: 안 끊으면 다음 로그인 때 비밀번호 없이 통과돼요. OIDC의 <code>end_session_endpoint</code>로 끊어요.</li>
-      </ol>
-    </section>
+  <h3>ID token에서 Client가 확인할 것</h3>
+  <ol>
+    <li>서명, 그리고 <code>iss</code>가 로그인시킨 그 Authorization Server인지</li>
+    <li><code>aud</code>에 내 <code>client_id</code>가 있는지 (여러 개면 <code>azp</code>도)</li>
+    <li><code>exp</code>가 지나지 않았는지</li>
+    <li><strong><code>nonce</code></strong>가 authorize 요청 때 보낸 값과 같은지 ← ID token 재사용(replay) 방지</li>
+  </ol>
+<pre><code>{
+  "iss": "http://localhost:9000",
+  "sub": "alice",
+  "aud": "demo-web",
+  "azp": "demo-web",
+  "auth_time": 1796823567,       <span class="c">// 실제로 로그인한 시각</span>
+  "nonce": "n-0S6_WzA2Mj",       <span class="c">// authorize 요청 때 보낸 값</span>
+  "sid": "gKE5DsD4RTkg0QFB…",    <span class="c">// 로그인 세션 id (로그아웃에 사용)</span>
+  "exp": 1796825368
+}</code></pre>
+  <p>더 많은 사용자 정보는 <code>/userinfo</code>에 access token을 보내서 받아요. 이때도 <strong>동의받은 scope만큼만</strong> 돌려줘요. <code>profile</code>에 동의하지 않았다면 <code>{"sub":"alice"}</code>만 오는 식이에요.</p>
+  <p>로그인 방식을 조절하는 파라미터도 있어요: <code>prompt=login</code>(다시 로그인), <code>max_age=300</code>(5분 넘은 로그인이면 다시), <code>acr_values</code>(MFA 같은 인증 수준 요구).</p>
+</section>
 
-    <!-- 15 -->
-    <section id="security">
-      <div class="sec-num">15</div><h2>대표적인 공격과 방어</h2>
-      <table>
-        <thead><tr><th>공격</th><th>내용</th><th>방어</th></tr></thead>
-        <tbody>
-          <tr><td>code 가로채기</td><td>redirect 중에 code를 훔쳐 token으로 교환</td><td><strong>PKCE</strong></td></tr>
-          <tr><td>login CSRF</td><td>공격자 계정의 code를 피해자 브라우저에 주입</td><td><strong>state</strong> 검증</td></tr>
-          <tr><td>open redirect</td><td>redirect URI를 공격자 주소로 바꿔 code를 빼감</td><td>redirect URI <strong>정확히 일치</strong> 검사 (와일드카드 금지)</td></tr>
-          <tr><td>token 유출</td><td>URL, 로그, localStorage에서 탈취</td><td>URL에 token 금지, 짧은 수명, BFF, HTTPS</td></tr>
-          <tr><td>refresh token 탈취</td><td>오래 사는 token을 훔쳐 계속 사용</td><td><strong>rotation</strong> + 재사용 감지 시 전체 폐기</td></tr>
-          <tr><td>다른 서비스 token 재사용</td><td>A용 token을 B API에 들고 감</td><td><strong><code>aud</code></strong> 검증</td></tr>
-          <tr><td>mix-up</td><td>여러 Authorization Server 응답을 바꿔치기</td><td>응답의 <strong><code>iss</code></strong> 검증</td></tr>
-          <tr><td>Bearer token 도난</td><td>token만 있으면 누구나 사용</td><td><strong>DPoP(Demonstrating Proof of Possession)</strong>: token을 Client의 private key에 묶음</td></tr>
-        </tbody>
-      </table>
-    </section>
+<!-- 13 -->
+<section id="endpoints">
+  <div class="sec-num">13</div><h2>Endpoint와 Discovery</h2>
+  <div class="table"><table>
+    <thead><tr><th>endpoint</th><th>역할</th></tr></thead>
+    <tbody>
+      <tr><td><code>/authorize</code></td><td>브라우저로 접속하는 로그인·동의 화면</td></tr>
+      <tr><td><code>/token</code></td><td>code → token 교환, refresh, client credentials</td></tr>
+      <tr><td><code>/revoke</code></td><td>token 폐기 (RFC 7009)</td></tr>
+      <tr><td><code>/introspect</code></td><td>token 유효성 조회 (RFC 7662)</td></tr>
+      <tr><td><code>/jwks</code></td><td>token 서명 검증용 public key 목록</td></tr>
+      <tr><td><code>/userinfo</code></td><td>(OIDC) 사용자 정보 조회</td></tr>
+      <tr><td><code>/device_authorization</code></td><td>device code 발급 (RFC 8628)</td></tr>
+      <tr><td><code>/par</code></td><td>인가 요청을 미리 등록 (RFC 9126, <a href="#advanced">18장</a>)</td></tr>
+      <tr><td><code>/register</code></td><td>Client 동적 등록 (RFC 7591)</td></tr>
+    </tbody>
+  </table></div>
+  <p>이 주소들을 Client에 하드코딩하지 않도록 <strong>discovery 문서</strong>를 제공해요.</p>
+<pre><code>GET https://auth.example.com/.well-known/openid-configuration      <span class="c">// OIDC</span>
+GET https://auth.example.com/.well-known/oauth-authorization-server <span class="c">// RFC 8414</span></code></pre>
+  <p>실습 편의 Spring Authorization Server가 돌려준 실제 응답(일부)이에요.</p>
+<pre><code>{
+  "issuer": "http://localhost:9000",
+  "authorization_endpoint": "http://localhost:9000/oauth2/authorize",
+  "token_endpoint": "http://localhost:9000/oauth2/token",
+  "jwks_uri": "http://localhost:9000/oauth2/jwks",
+  "userinfo_endpoint": "http://localhost:9000/userinfo",
+  "end_session_endpoint": "http://localhost:9000/connect/logout",
+  "grant_types_supported": ["authorization_code", "client_credentials", "refresh_token", …],
+  "code_challenge_methods_supported": ["S256"],
+  "token_endpoint_auth_methods_supported": ["client_secret_basic", "private_key_jwt", …],
+  "dpop_signing_alg_values_supported": ["RS256", "ES256", …]
+}</code></pre>
 
-    <!-- 16 -->
-    <section id="mcp">
-      <div class="sec-num">16</div><h2>예시: 원격 MCP server를 OAuth로 연결할 때</h2>
-      <ol class="steps">
-        <li><span class="st">401 응답</span>Claude(Client)가 MCP server에 요청하면 <code>401 Unauthorized</code>가 돌아와요.</li>
-        <li><span class="st">Authorization Server 찾기</span>MCP server의 <code>/.well-known/oauth-protected-resource</code>를 읽고 Authorization Server 주소를 알아내요.</li>
-        <li><span class="st">Discovery</span>Authorization Server의 discovery 문서로 endpoint들을 확인해요.</li>
-        <li><span class="st">Client 등록</span>수동 등록, DCR, CIMD 중 하나로 등록해요.</li>
-        <li><span class="st">Authorization Code + PKCE</span>로그인·동의 → 브라우저 callback → token 교환.</li>
-        <li><span class="st">대상 지정</span><code>resource</code> 파라미터로 "이 token은 MCP server용"이라고 지정해요(Resource Indicators). token의 <code>aud</code>에 MCP server 주소가 들어가요.</li>
-        <li><span class="st">요청과 검증</span>MCP 요청마다 <code>Authorization: Bearer …</code>를 보내고, MCP server는 서명·만료·<code>iss</code>·<code>aud</code>·scope를 검증해요.</li>
-        <li><span class="st">갱신</span>만료되면 refresh token으로 갱신해요.</li>
-      </ol>
-      <div class="callout"><span class="title">특정 사람만 쓰게 하려면</span>
-        <ul>
-          <li>4단계에서 <strong>허용한 client만</strong> 등록·연결되게 하거나</li>
-          <li>5단계 로그인에서 <strong>허용한 사용자만</strong> token을 받게 하거나 (도메인, IdP group)</li>
-          <li>7단계에서 token의 <strong>claim을 보고</strong> <code>403</code>으로 거절해요.</li>
-        </ul></div>
-    </section>
+  <h3>Resource Server 쪽 discovery</h3>
+  <p>반대로 API(Resource Server)가 "나는 어느 Authorization Server의 token을 받는다"를 알려 주는 문서도 있어요(Protected Resource Metadata, RFC 9728). Client가 API만 알고 있어도 어디서 token을 받아야 하는지 찾아갈 수 있어요. MCP가 이 방식을 써요(<a href="#mcp">19장</a>).</p>
+<pre><code>GET https://mcp.example.com/.well-known/oauth-protected-resource
 
-    <!-- 17 -->
-    <section id="summary">
-      <div class="sec-num">17</div><h2>한 장 요약</h2>
-      <dl class="summary">
-        <dt>목적</dt><dd>비밀번호를 넘기지 않고, 필요한 권한만 기한을 정해 다른 앱에 위임하기</dd>
-        <dt>등장인물</dt><dd>사용자, Client, Authorization Server, Resource Server</dd>
-        <dt>메인 흐름</dt><dd>로그인 페이지로 이동 → 로그인·동의 → code를 들고 callback으로 복귀 → 서버끼리 code를 token으로 교환 → token으로 API 호출</dd>
-        <dt>보안 장치</dt><dd>state(CSRF 방지), PKCE(code 탈취 방지), redirect URI 정확히 일치, 짧은 token 수명, refresh token rotation, <code>aud</code> 검증</dd>
-        <dt>token</dt><dd>access token(API용, 짧음), refresh token(갱신용, 김), ID token(OIDC, 로그인 확인용)</dd>
-        <dt>로그인 기능이 필요하면</dt><dd>OAuth가 아니라 OIDC를 써요</dd>
-      </dl>
-    </section>
+{
+  "resource": "https://mcp.example.com",
+  "authorization_servers": ["https://auth.example.com"],
+  "scopes_supported": ["calendar.read", "calendar.write"],
+  "bearer_methods_supported": ["header"]
+}</code></pre>
+</section>
+
+<!-- 14 -->
+<section id="native">
+  <div class="sec-num">14</div><h2>모바일·데스크톱 앱</h2>
+  <p>네이티브 앱은 public client예요. 앱 바이너리는 누구나 뜯어볼 수 있어서 secret을 숨길 수 없거든요. 지켜야 할 규칙은 RFC 8252에 정리돼 있어요.</p>
+  <h3>로그인은 시스템 브라우저로</h3>
+  <ul>
+    <li>iOS는 <code>ASWebAuthenticationSession</code>, Android는 Custom Tabs처럼 <strong>OS가 제공하는 브라우저</strong>를 띄워요.</li>
+    <li>앱 안의 WebView는 쓰지 않아요. 앱이 WebView에 입력되는 비밀번호를 읽을 수 있어서 OAuth의 취지가 깨지고, 사용자도 진짜 로그인 페이지인지 확인할 수 없어요.</li>
+    <li>시스템 브라우저는 이미 로그인된 세션을 공유해서 사용자 입장에서도 편해요.</li>
+  </ul>
+  <h3>앱으로 돌아오는 redirect URI</h3>
+  <div class="table"><table>
+    <thead><tr><th>방식</th><th>예</th><th>메모</th></tr></thead>
+    <tbody>
+      <tr><td>Claimed HTTPS</td><td><code>https://app.example.com/callback</code></td><td>Universal Links / App Links. 도메인 소유가 확인돼서 가장 안전해요 <span class="tag ok">권장</span></td></tr>
+      <tr><td>Private-use scheme</td><td><code>com.example.app:/callback</code></td><td>다른 앱이 같은 scheme을 가로챌 수 있어서 PKCE가 꼭 필요해요. 도메인을 뒤집은 이름을 써요</td></tr>
+      <tr><td>Loopback</td><td><code>http://127.0.0.1:{port}/callback</code></td><td>데스크톱·CLI용. 앱이 잠깐 로컬 서버를 띄워요. 포트는 매번 달라도 돼요</td></tr>
+    </tbody>
+  </table></div>
+  <div class="callout"><p>loopback에는 <code>localhost</code> 대신 <code>127.0.0.1</code>(또는 <code>[::1]</code>)을 쓰는 게 권장돼요. <code>localhost</code>는 DNS나 hosts 설정에 따라 다른 곳을 가리킬 수 있거든요.</p></div>
+  <h3>token 보관</h3>
+  <p>refresh token은 iOS Keychain, Android Keystore처럼 OS의 보안 저장소에 넣어요. 일반 파일이나 SharedPreferences에 평문으로 두지 않아요.</p>
+</section>
+
+<!-- 15 -->
+<section id="storage">
+  <div class="sec-num">15</div><h2>브라우저 앱에서 token 저장하기</h2>
+  <div class="table"><table>
+    <thead><tr><th>저장 위치</th><th>장점</th><th>위험</th></tr></thead>
+    <tbody>
+      <tr><td><code>localStorage</code></td><td>간단하고 새로고침해도 유지</td><td><strong>XSS(Cross-Site Scripting)</strong>에 취약. 악성 스크립트가 읽어 가면 끝이에요</td></tr>
+      <tr><td>메모리 (JS 변수)</td><td>XSS로 읽기 어려움</td><td>새로고침하면 사라져요</td></tr>
+      <tr><td><code>HttpOnly</code> cookie</td><td>JS로 읽을 수 없어서 XSS에 강함</td><td>CSRF 대비 필요 (<code>SameSite</code>, CSRF token)</td></tr>
+    </tbody>
+  </table></div>
+  <h3>권장: BFF(Backend For Frontend) 패턴</h3>
+  <figure class="fig">
+    <div class="panel scroll">
+      <svg viewBox="0 0 720 240" role="img" aria-label="BFF 패턴 구조">
+        <rect class="n" x="0" y="40" width="180" height="64" rx="12"/><text class="t2 tc b" x="90" y="66">브라우저 (SPA)</text><text class="ts tc" x="90" y="86">token을 볼 수 없음</text>
+        <line class="a-sky draw" pathLength="1" x1="184" y1="72" x2="266" y2="72" marker-start="url(#m-sky)" marker-end="url(#m-sky)"/>
+        <text class="ts tc" x="225" y="62">세션 cookie</text><text class="tm tc" x="225" y="94">HttpOnly</text>
+        <rect class="n-sky" x="270" y="24" width="180" height="96" rx="12"/><text class="t2 tc b" x="360" y="50">BFF 서버</text><text class="ts tc" x="360" y="68">confidential client</text>
+        <rect class="n" x="304" y="80" width="112" height="26" rx="13"/><text class="tm tc" x="360" y="97">token 보관</text>
+        <line class="a-clay draw" pathLength="1" x1="450" y1="72" x2="536" y2="72" marker-end="url(#m-clay)"/>
+        <text class="ts tc" x="493" y="62">Bearer</text>
+        <rect class="n-clay" x="540" y="40" width="180" height="64" rx="12"/><text class="t2 tc b" x="630" y="66">API</text><text class="ts tc" x="630" y="86">Resource Server</text>
+        <line class="a draw" pathLength="1" x1="360" y1="120" x2="360" y2="166" marker-start="url(#m-ink)" marker-end="url(#m-ink)"/>
+        <text class="ts" x="372" y="148">OAuth (code ↔ token)</text>
+        <rect class="n" x="270" y="170" width="180" height="56" rx="12"/><text class="t2 tc b" x="360" y="194">인가 서버</text><text class="ts tc" x="360" y="212">Authorization Server</text>
+        <rect class="n-ghost" x="0" y="150" width="200" height="64" rx="12"/><text class="t2 tc b t-clay" x="100" y="176">XSS가 생겨도</text><text class="ts tc" x="100" y="196">JS로 훔칠 token이 없어요</text>
+      </svg>
+    </div>
+    <figcaption>OAuth는 BFF 서버가 confidential client로 진행하고, 브라우저에는 <code>HttpOnly</code> + <code>Secure</code> + <code>SameSite</code> 세션 cookie만 줘요.</figcaption>
+  </figure>
+  <ul>
+    <li>OAuth 흐름은 BFF 서버가 confidential client로 진행해요.</li>
+    <li>token은 BFF 서버에만 있고, 브라우저에는 <code>HttpOnly</code> + <code>Secure</code> + <code>SameSite</code> session cookie만 줘요.</li>
+    <li>브라우저 JS는 token을 아예 볼 수 없어서, XSS가 생겨도 token이 털리지 않아요. (XSS로 BFF에 요청을 보내는 건 여전히 가능하니 XSS 자체는 막아야 해요.)</li>
+  </ul>
+</section>
+
+<!-- 16 -->
+<section id="logout">
+  <div class="sec-num">16</div><h2>로그아웃</h2>
+  <p>"로그아웃"은 여러 층을 함께 끊어야 해요.</p>
+  <ol>
+    <li><strong>Client 세션 삭제</strong>: cookie, 메모리의 token</li>
+    <li><strong>refresh token 폐기</strong>: <code>/revoke</code> 호출. 안 하면 계속 새 token을 받을 수 있어요.</li>
+    <li><strong>이미 발급된 access token</strong>: JWT라면 만료될 때까지 유효해요. 수명을 짧게(5~15분) 두는 이유예요.</li>
+    <li><strong>Authorization Server 로그인 세션</strong>: 안 끊으면 다음 로그인 때 비밀번호 없이 통과돼요. OIDC의 <code>end_session_endpoint</code>로 끊어요.</li>
+  </ol>
+<pre><code>GET https://auth.example.com/connect/logout
+  ?<span class="k">id_token_hint</span>=eyJraWQiOi…          <span class="c">// 누구의 세션인지</span>
+  &amp;<span class="k">post_logout_redirect_uri</span>=https://app.example.com/   <span class="c">// 등록된 주소만</span>
+  &amp;<span class="k">state</span>=x7Qk2</code></pre>
+  <p>한 곳에서 로그아웃하면 같은 IdP를 쓰는 다른 앱도 함께 끊고 싶을 때가 있어요. 이때는 Authorization Server가 각 Client 서버에 직접 알려 주는 <strong>Back-Channel Logout</strong>(OIDC)을 써요. ID token의 <code>sid</code>가 여기서 쓰여요.</p>
+</section>
+
+<!-- 17 -->
+<section id="security">
+  <div class="sec-num">17</div><h2>대표적인 공격과 방어</h2>
+  <div class="table"><table>
+    <thead><tr><th>공격</th><th>내용</th><th>방어</th></tr></thead>
+    <tbody>
+      <tr><td>code 가로채기</td><td>redirect 중에 code를 훔쳐 token으로 교환</td><td><strong>PKCE</strong></td></tr>
+      <tr><td>login CSRF</td><td>공격자 계정의 code를 피해자 브라우저에 주입</td><td><strong>state</strong> 검증 (PKCE도 도움)</td></tr>
+      <tr><td>open redirect</td><td>redirect URI를 공격자 주소로 바꿔 code를 빼감</td><td>redirect URI <strong>정확히 일치</strong> 검사 (와일드카드 금지)</td></tr>
+      <tr><td>code 재사용</td><td>이미 쓴 code를 다시 제출</td><td>한 번만 허용하고, 재사용 시 그 code로 발급한 token도 폐기</td></tr>
+      <tr><td>token 유출</td><td>URL, 로그, localStorage에서 탈취</td><td>URL에 token 금지, 짧은 수명, BFF, HTTPS</td></tr>
+      <tr><td>refresh token 탈취</td><td>오래 사는 token을 훔쳐 계속 사용</td><td><strong>rotation</strong> + 재사용 감지 시 전체 폐기</td></tr>
+      <tr><td>다른 서비스 token 재사용</td><td>A용 token을 B API에 들고 감</td><td><strong><code>aud</code></strong> 검증</td></tr>
+      <tr><td>mix-up</td><td>여러 Authorization Server 응답을 바꿔치기</td><td>authorize 응답의 <strong><code>iss</code></strong> 파라미터 확인 (RFC 9207)</td></tr>
+      <tr><td>ID token replay</td><td>예전 ID token을 다시 들고 와 로그인</td><td><strong><code>nonce</code></strong> 검증</td></tr>
+      <tr><td>Bearer token 도난</td><td>token만 있으면 누구나 사용</td><td><strong>DPoP</strong> 또는 <strong>mTLS</strong>로 token을 Client 키에 묶기</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>sender-constrained token: DPoP</h3>
+  <p>Bearer token은 현금 같아서 훔치면 그대로 쓸 수 있어요. DPoP(Demonstrating Proof of Possession, RFC 9449)는 token을 <strong>Client가 가진 private key에 묶어서</strong>, 키가 없는 사람은 token을 들고 있어도 못 쓰게 해요.</p>
+  <figure class="fig">
+    <div class="panel scroll">
+      <svg viewBox="0 0 720 236" role="img" aria-label="DPoP로 token을 키에 묶는 원리">
+        <rect class="n-sky" x="0" y="20" width="210" height="96" rx="12"/>
+        <text class="t2 b" x="18" y="46">Client</text>
+        <text class="ts" x="18" y="70">private key를 갖고 있음</text>
+        <text class="ts" x="18" y="90">요청마다 proof JWT 서명</text>
+        <line class="a-sky draw" pathLength="1" x1="210" y1="68" x2="476" y2="68" marker-end="url(#m-sky)"/>
+        <text class="tm tc" x="343" y="44">Authorization: DPoP eyJ…</text>
+        <text class="tm tc" x="343" y="60">DPoP: &lt;proof JWT&gt;</text>
+        <text class="ts tc" x="343" y="92">method · URL · 시각에 서명</text>
+        <rect class="n" x="480" y="20" width="240" height="96" rx="12"/>
+        <text class="t2 b" x="498" y="46">Resource Server</text>
+        <text class="ts" x="498" y="68">token의 cnf.jkt = proof의</text>
+        <text class="ts" x="498" y="86">공개 키 지문인가?</text>
+        <text class="ts b t-sky" x="498" y="106">✓ 일치 → 허용</text>
+
+        <rect class="n-clay" x="0" y="140" width="210" height="76" rx="12"/>
+        <text class="t2 b" x="18" y="166">공격자</text>
+        <text class="ts" x="18" y="190">token만 훔침, 키는 없음</text>
+        <line class="a-clay dash" x1="210" y1="178" x2="476" y2="178" marker-end="url(#m-clay)"/>
+        <text class="ts tc" x="343" y="170">proof를 만들 수 없음</text>
+        <rect class="n" x="480" y="140" width="240" height="76" rx="12"/>
+        <text class="t2 b t-clay" x="498" y="168">✕ 401 거절</text>
+        <text class="tm" x="498" y="192">invalid_dpop_proof</text>
+      </svg>
+    </div>
+    <figcaption>access token 안에 "이 키의 주인만 쓸 수 있다"는 표시(<code>cnf.jkt</code>, 공개 키 지문)가 들어가요. mTLS(RFC 8705)는 같은 일을 TLS 클라이언트 인증서로 해요.</figcaption>
+  </figure>
+
+  <h3>역할별 체크리스트</h3>
+  <div class="table"><table>
+    <thead><tr><th>역할</th><th>꼭 할 것</th></tr></thead>
+    <tbody>
+      <tr><td><strong>Client</strong></td><td>PKCE(S256), state, OIDC면 nonce · 응답 scope 확인 · token을 URL·로그·localStorage에 두지 않기 · 시스템 브라우저 사용</td></tr>
+      <tr><td><strong>Authorization Server</strong></td><td>redirect URI 정확히 일치 · code 1회용·짧은 수명 · refresh token rotation · <code>iss</code> 응답 파라미터 · 서명 키 rotation · 동의 화면에 Client 정보 명확히</td></tr>
+      <tr><td><strong>Resource Server</strong></td><td>서명 · <code>exp</code> · <code>iss</code> · <code>aud</code> · scope 검증 · 알 수 없는 <code>kid</code>면 JWKS 갱신 · 401/403 구분</td></tr>
+    </tbody>
+  </table></div>
+  <div class="callout tip"><p>OAuth 보안 권고를 한데 모은 문서가 <strong>RFC 9700 (OAuth 2.0 Security Best Current Practice)</strong>예요. 위 표의 대부분이 여기에 근거해요.</p></div>
+</section>
+
+<!-- 18 -->
+<section id="advanced">
+  <div class="sec-num">18</div><h2>고급 확장: PAR · RAR · Token Exchange</h2>
+  <p>기본 흐름만으로 부족한 곳(금융, 대규모 마이크로서비스, AI 에이전트)에서 쓰는 확장들이에요.</p>
+
+  <h3>PAR — 인가 요청을 미리 등록하기</h3>
+  <p>authorize 요청의 파라미터는 브라우저 주소창을 지나가요. 길어지면 잘리고, 중간에서 바뀔 수도 있어요. PAR(Pushed Authorization Requests, RFC 9126)은 파라미터를 <strong>back channel로 먼저 보내고</strong>, 브라우저에는 짧은 참조값만 넘겨요.</p>
+  <figure class="fig">
+    <div class="panel scroll">
+      <svg viewBox="0 0 720 200" role="img" aria-label="PAR 흐름">
+        <rect class="n" x="0" y="16" width="170" height="60" rx="12"/><text class="t2 tc b" x="85" y="42">Client 서버</text><text class="ts tc" x="85" y="60">confidential</text>
+        <rect class="n" x="0" y="124" width="170" height="60" rx="12"/><text class="t2 tc b" x="85" y="150">브라우저</text><text class="ts tc" x="85" y="168">주소창</text>
+        <rect class="n-sky" x="550" y="16" width="170" height="168" rx="12"/><text class="t2 tc b" x="635" y="104">인가 서버</text>
+        <line class="a-clay draw" pathLength="1" x1="170" y1="36" x2="546" y2="36" marker-end="url(#m-clay)"/>
+        <text class="tm tc" x="358" y="28">① POST /par  (파라미터 전부 + client 인증)</text>
+        <line class="a-clay draw" pathLength="1" x1="550" y1="62" x2="174" y2="62" marker-end="url(#m-clay)"/>
+        <text class="ts tc" x="358" y="82">② request_uri (1회용, 짧은 수명)</text>
+        <line class="a-sky draw" pathLength="1" x1="170" y1="154" x2="546" y2="154" marker-end="url(#m-sky)"/>
+        <text class="tm tc" x="358" y="146">③ /authorize?client_id=…&amp;request_uri=urn:…</text>
+        <text class="ts tc" x="358" y="178">URL이 짧고, 파라미터를 중간에서 바꿀 수 없어요</text>
+      </svg>
+    </div>
+    <figcaption>Client 인증을 거친 요청만 등록되니, Authorization Server는 로그인 화면을 띄우기 전부터 요청이 진짜인지 알 수 있어요.</figcaption>
+  </figure>
+
+  <h3>RAR — scope보다 자세한 권한</h3>
+  <p>"송금 권한"을 scope 하나로 표현하면 얼마를 누구에게 보내는지 담을 수 없어요. RAR(Rich Authorization Requests, RFC 9396)은 <code>authorization_details</code>에 JSON으로 자세히 적어요. 동의 화면에도 이 내용이 그대로 보여요.</p>
+<pre><code>"authorization_details": [{
+  "type": "payment_initiation",
+  "instructedAmount": { "currency": "KRW", "amount": "50000" },
+  "creditorName": "Kim Coffee",
+  "creditorAccount": { "iban": "KR…" }
+}]</code></pre>
+
+  <h3>Token Exchange — token을 다른 token으로</h3>
+  <p>API A가 사용자 대신 API B를 호출해야 할 때, 받은 token을 그대로 넘기면 B용이 아니라서(<code>aud</code>) 거절되거나, 반대로 너무 넓은 권한이 퍼져요. Token Exchange(RFC 8693)는 받은 token을 내고 <strong>B 전용의 좁은 token</strong>을 새로 받아요.</p>
+<pre><code>POST /token
+<span class="k">grant_type</span>=urn:ietf:params:oauth:grant-type:token-exchange
+&amp;<span class="k">subject_token</span>=eyJ…                 <span class="c">// 사용자가 A에 보낸 token</span>
+&amp;<span class="k">subject_token_type</span>=urn:ietf:params:oauth:token-type:access_token
+&amp;<span class="k">audience</span>=https://billing.internal  <span class="c">// B</span>
+&amp;<span class="k">scope</span>=invoices.read</code></pre>
+  <p>발급된 token에는 "누가 누구를 대신하는지"(<code>act</code> claim)가 남아서, AI 에이전트처럼 사용자를 대신해 일하는 구조를 추적할 때도 쓰여요.</p>
+
+  <div class="table"><table>
+    <thead><tr><th>확장</th><th>해결하는 문제</th><th>표준</th></tr></thead>
+    <tbody>
+      <tr><td>PAR</td><td>authorize 파라미터 노출·변조, 긴 URL</td><td>RFC 9126</td></tr>
+      <tr><td>JAR</td><td>authorize 요청 자체를 JWT로 서명</td><td>RFC 9101</td></tr>
+      <tr><td>RAR</td><td>scope로 표현 못 하는 세밀한 권한</td><td>RFC 9396</td></tr>
+      <tr><td>Resource Indicators</td><td>token의 대상(<code>aud</code>)을 요청 때 지정</td><td>RFC 8707</td></tr>
+      <tr><td>Token Exchange</td><td>서비스 간 위임, 권한 축소</td><td>RFC 8693</td></tr>
+      <tr><td>Step-up 인증</td><td>민감한 작업에 더 강한 인증 요구</td><td>RFC 9470</td></tr>
+      <tr><td>DPoP / mTLS</td><td>token 탈취 후 재사용</td><td>RFC 9449 / 8705</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<!-- 19 -->
+<section id="mcp">
+  <div class="sec-num">19</div><h2>예시: 원격 MCP server를 OAuth로 연결할 때</h2>
+  <figure class="fig">
+    <div class="panel scroll">
+      <svg viewBox="0 0 720 510" role="img" aria-label="원격 MCP server OAuth 연결 sequence diagram">
+        <rect class="n" x="30" y="10" width="160" height="40" rx="10"/><text class="t tc" x="110" y="35">Claude (Client)</text>
+        <rect class="n-clay" x="280" y="10" width="160" height="40" rx="10"/><text class="t tc" x="360" y="35">MCP server</text>
+        <rect class="n-sky" x="520" y="10" width="180" height="40" rx="10"/><text class="t tc" x="610" y="35">Authorization Server</text>
+        <line class="ln" x1="110" y1="50" x2="110" y2="500"/><line class="ln" x1="360" y1="50" x2="360" y2="500"/><line class="ln" x1="610" y1="50" x2="610" y2="500"/>
+        <line class="a-clay draw" pathLength="1" x1="110" y1="86" x2="356" y2="86" marker-end="url(#m-clay)"/>
+        <text class="ts tc" x="233" y="78">① MCP 요청 (token 없음)</text>
+        <line class="a-clay draw" pathLength="1" x1="360" y1="124" x2="114" y2="124" marker-end="url(#m-clay)"/>
+        <text class="ts tc" x="235" y="116">② 401 + WWW-Authenticate</text>
+        <text class="tm tc" x="235" y="142">resource_metadata="…"</text>
+        <line class="a-clay draw" pathLength="1" x1="110" y1="180" x2="356" y2="180" marker-end="url(#m-clay)"/>
+        <text class="tm tc" x="233" y="172">③ GET /.well-known/oauth-protected-resource</text>
+        <line class="a-clay draw" pathLength="1" x1="360" y1="218" x2="114" y2="218" marker-end="url(#m-clay)"/>
+        <text class="tm tc" x="235" y="210">④ authorization_servers: [ … ]</text>
+        <line class="a-clay draw" pathLength="1" x1="110" y1="262" x2="606" y2="262" marker-end="url(#m-clay)"/>
+        <text class="tm tc" x="358" y="254">⑤ GET /.well-known/oauth-authorization-server</text>
+        <line class="a draw" pathLength="1" x1="114" y1="304" x2="606" y2="304" marker-start="url(#m-ink)" marker-end="url(#m-ink)"/>
+        <text class="ts tc" x="358" y="296">⑥ client 등록 (사전 등록 · CIMD · DCR)</text>
+        <line class="a-sky draw" pathLength="1" x1="114" y1="350" x2="606" y2="350" marker-start="url(#m-sky)" marker-end="url(#m-sky)"/>
+        <text class="ts tc b" x="358" y="342">⑦ Authorization Code + PKCE (브라우저 로그인·동의)</text>
+        <text class="tm tc" x="358" y="368">resource=https://mcp.example.com</text>
+        <line class="a-clay draw" pathLength="1" x1="610" y1="404" x2="114" y2="404" marker-end="url(#m-clay)"/>
+        <text class="ts tc" x="358" y="396">⑧ access token (aud = MCP server)</text>
+        <line class="a-clay draw" pathLength="1" x1="110" y1="448" x2="356" y2="448" marker-end="url(#m-clay)"/>
+        <text class="ts tc" x="233" y="440">⑨ MCP 요청 + Bearer token</text>
+        <line class="a-clay draw" pathLength="1" x1="360" y1="486" x2="114" y2="486" marker-end="url(#m-clay)"/>
+        <text class="ts tc" x="235" y="478">⑩ iss · aud · exp · scope 검증 후 응답</text>
+      </svg>
+    </div>
+    <figcaption>Claude는 MCP server 주소 하나만 알고 시작해요. 나머지(어느 Authorization Server인지, endpoint가 어디인지)는 metadata 문서를 따라가며 찾아요.</figcaption>
+  </figure>
+  <ol class="steps">
+    <li><span class="st">401 응답</span>Claude(Client)가 MCP server에 요청하면 <code>401 Unauthorized</code>가 돌아와요. <code>WWW-Authenticate</code> header에 metadata 주소가 들어 있어요.</li>
+    <li><span class="st">Authorization Server 찾기</span>MCP server의 <code>/.well-known/oauth-protected-resource</code>를 읽고 Authorization Server 주소를 알아내요.</li>
+    <li><span class="st">Discovery</span>Authorization Server의 discovery 문서로 endpoint들을 확인해요.</li>
+    <li><span class="st">Client 등록</span>수동 등록, DCR, CIMD 중 하나로 등록해요.</li>
+    <li><span class="st">Authorization Code + PKCE</span>로그인·동의 → 브라우저 callback → token 교환.</li>
+    <li><span class="st">대상 지정</span><code>resource</code> 파라미터로 "이 token은 MCP server용"이라고 지정해요(Resource Indicators). token의 <code>aud</code>에 MCP server 주소가 들어가요.</li>
+    <li><span class="st">요청과 검증</span>MCP 요청마다 <code>Authorization: Bearer …</code>를 보내고, MCP server는 서명·만료·<code>iss</code>·<code>aud</code>·scope를 검증해요.</li>
+    <li><span class="st">갱신</span>만료되면 refresh token으로 갱신해요.</li>
+  </ol>
+  <div class="callout"><span class="title">특정 사람만 쓰게 하려면</span>
+    <ul>
+      <li>4단계에서 <strong>허용한 client만</strong> 등록·연결되게 하거나</li>
+      <li>5단계 로그인에서 <strong>허용한 사용자만</strong> token을 받게 하거나 (도메인, IdP group)</li>
+      <li>7단계에서 token의 <strong>claim을 보고</strong> <code>403</code>으로 거절해요.</li>
+    </ul></div>
+  <div class="callout warn"><span class="title">MCP server가 받은 token을 그대로 넘기면 안 돼요</span>
+    <p>MCP server가 뒤에서 다른 API를 부를 때 Claude에게 받은 token을 그대로 전달하면(token passthrough), <code>aud</code> 검증이 무력해지고 권한 경계가 흐려져요. 뒤쪽 API용 token은 따로 받아요(예: Token Exchange).</p></div>
+</section>
+
+<!-- 20 -->
+<section id="build">
+  <div class="sec-num">20</div><h2>직접 만들어 보기</h2>
+  <p>개념을 코드로 확인하고 싶다면, Spring Boot + Kotlin으로 Authorization Server를 직접 띄워 보세요. 이 가이드의 예시 응답 대부분이 이 서버에서 나온 값이에요.</p>
+  <div class="cta">
+    <div>
+      <h3>Spring Boot + Kotlin 실습</h3>
+      <p>Spring Boot 4.2 · Spring Security 7.2 · Kotlin 2.4. client 4종, PKCE, OIDC, device code, PAR, refresh rotation까지 curl로 따라가요.</p>
+    </div>
+    <a class="go" href="spring.html">실습 시작 →</a>
+  </div>
+  <p>다 읽었다면 핵심만 모은 <a href="#summary" data-open-sheet>한 장 요약</a>으로 정리해 보세요.</p>
+</section>
 
     <footer>
-      참고 표준: RFC 6749 (OAuth 2.0), RFC 7636 (PKCE), RFC 7519 (JWT), RFC 7591 (DCR), RFC 8707 (Resource Indicators), RFC 9449 (DPoP), OAuth 2.1 draft, OpenID Connect Core 1.0
+      참고 표준: RFC 6749 (OAuth 2.0), RFC 6750 (Bearer Token), RFC 7009 (Revocation), RFC 7519 (JWT), RFC 7591 (DCR), RFC 7636 (PKCE), RFC 7662 (Introspection), RFC 8252 (Native Apps), RFC 8414 (AS Metadata), RFC 8628 (Device Grant), RFC 8693 (Token Exchange), RFC 8705 (mTLS), RFC 8707 (Resource Indicators), RFC 9068 (JWT Access Token), RFC 9101 (JAR), RFC 9126 (PAR), RFC 9207 (Issuer Identification), RFC 9396 (RAR), RFC 9449 (DPoP), RFC 9470 (Step-up), RFC 9700 (Security BCP), RFC 9728 (Protected Resource Metadata), OAuth 2.1 draft, OpenID Connect Core 1.0
     </footer>
   </main>
 
   <aside class="meta">
     <div class="meta-row"><div class="k">정리</div><div class="v">2026년 12월</div></div>
     <div class="meta-row"><div class="k">주제</div><div class="v"><span>OAuth 2.0 / 2.1</span><span>PKCE</span><span>JWT</span><span>OIDC</span><span>MCP 인증</span></div></div>
-    <div class="meta-row"><div class="k">분량</div><div class="v">17개 장</div></div>
+    <div class="meta-row"><div class="k">분량</div><div class="v">20개 장</div></div>
+    <div class="meta-row"><div class="k">실습</div><div class="v"><a href="spring.html">Spring Boot + Kotlin</a></div></div>
   </aside>
 </div>
 
-<script>
-  const topbar = document.getElementById('topbar');
-  const progress = document.getElementById('progress');
-  const secbar = document.getElementById('secbar');
-  const secN = document.getElementById('secN');
-  const secT = document.getElementById('secT');
-  const hero = document.querySelector('.hero');
-  const sections = [...document.querySelectorAll('main section[id]')];
-  const links = [...document.querySelectorAll('nav.toc a')];
+<!-- ===================== 한 장 요약 (summary sheet) ===================== -->
+<dialog class="sheet" id="summary" aria-labelledby="sheet-title">
+  <div class="sheet-panel">
+    <span class="sheet-hint"><kbd>Esc</kbd> 로 닫기</span>
+    <button class="sheet-close" type="button" data-close-sheet aria-label="한 장 요약 닫기">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13"/></svg>
+    </button>
+    <div class="sheet-scroll">
+      <div class="sheet-inner">
+        <div class="sheet-head">
+          <div>
+            <div class="eyebrow">One-page summary</div>
+            <h2 id="sheet-title">OAuth 2.0 한 장 요약</h2>
+          </div>
+          <div class="meta">20개 장의 핵심만<br>2026년 12월</div>
+        </div>
+        <p class="sheet-def">비밀번호를 넘기지 않고, <mark>필요한 권한만 기한을 정해</mark> 다른 앱에 위임하는 규칙. 로그인(누구인지)이 필요하면 그 위에 얹은 OIDC를 써요.</p>
 
-  function onScroll() {
-    const y = window.scrollY;
-    const max = document.documentElement.scrollHeight - innerHeight;
-    progress.style.width = (max > 0 ? (y / max) * 100 : 0) + '%';
-    topbar.classList.toggle('scrolled', y > 10);
-    secbar.classList.toggle('show', y > hero.offsetTop + hero.offsetHeight - 80);
+        <div class="sgrid">
+          <div class="sbox s12">
+            <h3><span class="n">01</span>메인 흐름 · Authorization Code + PKCE</h3>
+            <ol class="flow">
+              <li><b>연결 클릭</b>state · code_verifier · code_challenge 생성</li>
+              <li><b>로그인 페이지로</b>/authorize 에 challenge 포함</li>
+              <li><b>로그인 · 동의</b>비밀번호는 인가 서버에만</li>
+              <li><b>code와 복귀</b>redirect URI · state 확인</li>
+              <li class="back"><b>code → token</b>code_verifier로 PKCE 검증</li>
+              <li class="back"><b>API 호출</b>Bearer · iss · aud · exp · scope 검증</li>
+              <li class="back"><b>만료되면</b>refresh token으로 갱신 (rotation)</li>
+            </ol>
+            <div class="flow-legend"><span><i></i>브라우저를 거침 (front channel)</span><span><i class="back"></i>서버끼리 (back channel)</span></div>
+          </div>
 
-    let current = 0;
-    sections.forEach((s, i) => { if (s.getBoundingClientRect().top < 160) current = i; });
-    const s = sections[current];
-    const n = String(current + 1).padStart(2, '0');
-    const title = s.querySelector('h2').textContent;
-    if (secT.textContent !== title) {
-      secT.style.opacity = 0;
-      setTimeout(() => { secN.textContent = n; secT.textContent = title; secT.style.opacity = 1; }, 150);
-    }
-    links.forEach((a, i) => a.classList.toggle('active', i === current));
-  }
-  addEventListener('scroll', onScroll, { passive: true });
-  onScroll();
+          <div class="sbox s4">
+            <h3><span class="n">02</span>등장인물</h3>
+            <div class="roles4">
+              <div><span class="r">Resource Owner</span><b>사용자</b><small>권한을 주는 사람</small></div>
+              <div><span class="r">Client</span><b>앱</b><small>token을 쓰는 쪽</small></div>
+              <div><span class="r">Authorization Server</span><b>인가 서버</b><small>로그인 · token 발급</small></div>
+              <div><span class="r">Resource Server</span><b>API</b><small>token 검증</small></div>
+            </div>
+          </div>
 
-  // reveal on scroll
-  const targets = document.querySelectorAll('main section > *:not(figure), figure.diagram');
-  targets.forEach(el => el.classList.add('reveal'));
-  const io = new IntersectionObserver(entries => {
-    entries.forEach(e => {
-      if (!e.isIntersecting) return;
-      e.target.classList.add('in');
-      io.unobserve(e.target);
-    });
-  }, { rootMargin: '0px 0px -8% 0px', threshold: 0.05 });
-  targets.forEach(el => io.observe(el));
+          <div class="sbox s8">
+            <h3><span class="n">03</span>token 3종</h3>
+            <div class="table"><table>
+              <thead><tr><th></th><th>누가 읽나</th><th>수명</th><th>쓰임</th></tr></thead>
+              <tbody>
+                <tr><td><strong>access token</strong></td><td>Resource Server</td><td>5분~1시간</td><td>API 호출. JWT면 로컬 검증</td></tr>
+                <tr><td><strong>refresh token</strong></td><td>인가 서버</td><td>수일~수개월</td><td>access token 갱신. rotation · 폐기</td></tr>
+                <tr><td><strong>ID token</strong></td><td>Client</td><td>수분~1시간</td><td>로그인 확인 (OIDC). API에 쓰지 않기</td></tr>
+              </tbody>
+            </table></div>
+          </div>
 
-  // stagger diagram arrows
-  document.querySelectorAll('figure.diagram').forEach(fig => {
-    fig.querySelectorAll('.draw').forEach((el, i) => { el.style.animationDelay = (0.25 + i * 0.22) + 's'; });
-    const texts = fig.querySelectorAll('g:not([font-weight]) text');
-    texts.forEach((t, i) => { t.style.transitionDelay = (0.35 + i * 0.16) + 's'; });
-  });
-</script>
+          <div class="sbox s4">
+            <h3><span class="n">04</span>grant type 고르기</h3>
+            <div class="decide">
+              <div class="main"><span>사용자가 로그인</span><b>Code + PKCE</b></div>
+              <div><span>사용자 없이 서버끼리</span><b>Client Credentials</b></div>
+              <div><span>TV · CLI</span><b>Device Code</b></div>
+              <div><span>token 갱신</span><b>Refresh Token</b></div>
+              <div class="no"><span>새로 쓰지 않기</span><b>Implicit · Password</b></div>
+            </div>
+          </div>
+
+          <div class="sbox s4">
+            <h3><span class="n">05</span>보안 장치</h3>
+            <div class="chips">
+              <span class="chip sky"><b>PKCE</b> code 탈취</span>
+              <span class="chip sky"><b>state</b> login CSRF</span>
+              <span class="chip sky"><b>nonce</b> ID token replay</span>
+              <span class="chip"><b>redirect URI</b> 정확히 일치</span>
+              <span class="chip"><b>aud</b> 다른 API token</span>
+              <span class="chip"><b>iss</b> mix-up</span>
+              <span class="chip clay"><b>rotation</b> RT 탈취</span>
+              <span class="chip clay"><b>DPoP · mTLS</b> token 도난</span>
+              <span class="chip olive"><b>BFF</b> XSS</span>
+            </div>
+          </div>
+
+          <div class="sbox s4">
+            <h3><span class="n">06</span>기억할 숫자</h3>
+            <div class="numbers">
+              <div><b>≤ 10분</b><span>authorization code 수명, 1회용</span></div>
+              <div><b>43~128자</b><span>code_verifier 길이</span></div>
+              <div><b>S256</b><span>code_challenge_method</span></div>
+              <div><b>401 / 403</b><span>invalid_token / insufficient_scope</span></div>
+            </div>
+          </div>
+
+          <div class="sbox s6">
+            <h3><span class="n">07</span>Resource Server 검증 순서</h3>
+            <ul class="checks">
+              <li>서명 (허용한 alg, kid로 JWKS)</li>
+              <li><code>exp</code> 만료 여부</li>
+              <li><code>iss</code> 신뢰하는 발급자</li>
+              <li><code>aud</code> 내 API용인가</li>
+              <li>scope · 사용자 권한</li>
+              <li>DPoP면 proof와 <code>cnf</code></li>
+            </ul>
+          </div>
+
+          <div class="sbox s6">
+            <h3><span class="n">08</span>자주 하는 실수</h3>
+            <ul>
+              <li>SPA 번들에 <code>client_secret</code> 넣기</li>
+              <li>access token만 보고 로그인 처리하기 (→ OIDC)</li>
+              <li>ID token을 API 호출에 쓰기</li>
+              <li><code>aud</code> 검증 빼먹기</li>
+              <li>redirect URI에 와일드카드 허용</li>
+              <li>localStorage에 refresh token 보관</li>
+            </ul>
+          </div>
+
+          <div class="sbox s12">
+            <h3><span class="n">09</span>더 보기</h3>
+            <div class="chips">
+              <a class="chip" href="#flow">06 메인 흐름 자세히</a>
+              <a class="chip" href="#errors">07 에러 응답</a>
+              <a class="chip" href="#tokens">08 Token</a>
+              <a class="chip" href="#security">17 공격과 방어</a>
+              <a class="chip" href="#advanced">18 PAR · RAR · Token Exchange</a>
+              <a class="chip" href="spring.html">Spring 실습 →</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</dialog>
+
+<script type="module" src="./assets/app.js"></script>
 </body>
 </html>

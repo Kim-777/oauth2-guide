@@ -1,0 +1,16 @@
+server:
+  port: 9000
+
+spring:
+  application:
+    name: authorization-server
+  security:
+    oauth2:
+      authorizationserver:
+        # token의 iss claim과 discovery 문서의 issuer가 이 값이 돼요.
+        issuer: http://localhost:9000
+
+logging:
+  level:
+    # 흐름을 눈으로 따라가고 싶으면 TRACE로 올려 보세요.
+    org.springframework.security: INFO
